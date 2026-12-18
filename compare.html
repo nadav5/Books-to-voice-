@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>השוואת קולות בעברית – בדיקה עיוורת</title>
+<style>
+  :root{--bg:#faf7f2;--fg:#222;--mut:#6b6b6b;--card:#fff;--line:#e2dccf;--acc:#2f5d50}
+  *{box-sizing:border-box}
+  body{margin:0;font:16px/1.6 system-ui,-apple-system,"Segoe UI",Arial,sans-serif;background:var(--bg);color:var(--fg)}
+  main{max-width:760px;margin:0 auto;padding:20px 16px 60px}
+  h1{font-size:1.4rem;margin:.2em 0}
+  h2{font-size:1.1rem;margin:1.4em 0 .4em}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:12px 0}
+  label{display:block;margin:.6em 0 .2em;font-weight:600;font-size:.92rem}
+  input,select{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;font:inherit;background:#fff;direction:ltr;text-align:left}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  @media(max-width:560px){.row{grid-template-columns:1fr}}
+  button{font:inherit;border:0;border-radius:8px;padding:10px 16px;background:var(--acc);color:#fff;cursor:pointer}
+  button.sec{background:#e9e4d8;color:var(--fg)}
+  button:disabled{opacity:.5;cursor:default}
+  .note{color:var(--mut);font-size:.88rem}
+  .eng{border-top:1px solid var(--line);padding-top:8px;margin-top:10px}
+  .eng:first-of-type{border-top:0}
+  .text{font-size:1.15rem;background:#f4efe4;border-radius:8px;padding:10px 12px;margin:8px 0}
+  .opt{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:8px 0;padding:8px 0;border-top:1px dashed var(--line)}
+  .opt .name{font-weight:700;width:2.2em}
+  .stars button{background:#e9e4d8;color:var(--fg);padding:6px 11px;margin:0 2px}
+  .stars button.on{background:var(--acc);color:#fff}
+  .err{color:#b3261e;font-size:.85rem}
+  .ok{color:var(--acc)}
+  table{width:100%;border-collapse:collapse}
+  th,td{padding:8px;border-bottom:1px solid var(--line);text-align:right}
+  .bar{height:10px;background:var(--acc);border-radius:5px}
+  #log{white-space:pre-wrap;font-size:.85rem;color:var(--mut)}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <h1>השוואת קולות בעברית – בדיקה עיוורת</h1>
+  <p class="note">בוחרים מנועים, מכניסים מפתחות (נשמרים רק בדפדפן הזה, לא נשלחים לשום מקום חוץ מהספק עצמו), והמערכת מייצרת את אותם קטעים בכל מנוע. מאזינים בלי לדעת מי הוא מי, מדרגים, ובסוף נחשף הדירוג.</p>
+
+  <section id="setup">
+    <div class="card" data-eng="browser">
+      <label><input type="checkbox" id="en_browser" checked style="width:auto"> קול הדפדפן (בסיס להשוואה, בלי מפתח)</label>
+      <div class="note">מושמע ישירות מהמכשיר הזה. התוצאה תלויה בדפדפן ובמערכת ההפעלה.</div>
+    </div>
+
+    <div class="card" data-eng="eleven">
+      <label><input type="checkbox" id="en_eleven" style="width:auto"> ElevenLabs</label>
+      <div class="row">
+        <div><label for="k_eleven">API key</label><input id="k_eleven" type="password" autocomplete="off" placeholder="xi-api-key"></div>
+        <div><label for="m_eleven">מודל</label>
+          <select id="m_eleven"><option value="eleven_v3">eleven_v3</option><option value="eleven_flash_v2_5">eleven_flash_v2_5</option><option value="eleven_multilingual_v2">eleven_multilingual_v2 (כנראה גרוע בעברית)</option></select></div>
+      </div>
+      <label for="v_eleven">Voice ID</label><input id="v_eleven" value="21m00Tcm4TlvDq8ikWAM">
+      <div class="note">אפשר להחליף ל-Voice ID אחר מהספרייה שלכם. כדאי לנסות כמה קולות.</div>
+    </div>
+
+    <div class="card" data-eng="gemini">
+      <label><input type="checkbox" id="en_gemini" style="width:auto"> Google Gemini TTS</label>
+      <div class="row">
+        <div><label for="k_gemini">API key (Google AI Studio)</label><input id="k_gemini" type="password" autocomplete="off"></div>
+        <div><label for="m_gemini">מודל</label>
+          <select id="m_gemini"><option>gemini-2.5-flash-preview-tts</option><option>gemini-2.5-pro-preview-tts</option></select></div>
+      </div>
+      <label for="v_gemini">שם קול</label><input id="v_gemini" value="Kore">
+    </div>
+
+    <div class="card" data-eng="azure">
+      <label><input type="checkbox" id="en_azure" style="width:auto"> Azure Speech</label>
+      <div class="row">
+        <div><label for="k_azure">Subscription key</label><input id="k_azure" type="password" autocomplete="off"></div>
+        <div><label for="r_azure">אזור (region)</label><input id="r_azure" value="westeurope"></div>
+      </div>
+      <label for="v_azure">קול</label>
+      <select id="v_azure"><option>he-IL-AvriNeural</option><option>he-IL-HilaNeural</option></select>
+    </div>
+
+    <div class="card">
+      <label for="rate">מהירות (1 = רגיל; חל על קול הדפדפן ו-Azure)</label>
+      <input id="rate" type="number" min="0.6" max="1.6" step="0.1" value="1">
+      <h2>הקטעים לבדיקה</h2>
+      <div class="note">אפשר לערוך, למחוק שורה או להוסיף קטע מהספר שלכם. כל שורה = קטע אחד.</div>
+      <textarea id="passages" rows="12" style="width:100%;margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:8px;font:inherit"></textarea>
+      <p><button id="go">ייצור קולות והתחלת בדיקה</button></p>
+      <div id="log"></div>
+    </div>
+  </section>
+
+  <section id="test" hidden></section>
+  <section id="results" hidden></section>
+</main>
+
+<script>
+const DEFAULT_PASSAGES = [
+  // סיפורת רגילה, ניקוד לא מסומן
+  "הלילה ירד על העיר בשקט. יעל עמדה ליד החלון, הביטה ברחוב הריק ושאלה את עצמה אם הוא עוד יחזור.",
+  // דיאלוג
+  "\"מה אתה עושה כאן בשעה כזאת?\" שאלה אמא. \"לא הצלחתי להירדם,\" ענה דני, \"וחשבתי שאולי נשב קצת ונדבר.\"",
+  // מספרים, תאריכים ושמות
+  "בשנת 1948 התגוררו בירושלים כ-100,000 תושבים. ב-14 במאי, בשעה 16:00, הכריז דוד בן-גוריון על הקמת המדינה בתל אביב.",
+  // מילים דו-משמעיות שתלויות בניקוד / הטעמה
+  "הספר שכתב הספר על הספר היה ארוך. היא שמרה על הילד ואחר כך שמעה אותו שר שיר ישן.",
+  // ערבוב עם אנגלית וקיצורים
+  "הוא עבד בחברת Google ואחר כך עבר ל-Microsoft, אבל תמיד אמר שהספר הכי טוב שקרא הוא \"מאה שנים של בדידות\" מאת גבריאל גארסיה מארקס."
+];
+const $ = id => document.getElementById(id);
+const LS = 'tts-compare:v1';
+const log = m => { $('log').textContent += m + '\n'; };
+
+/* ---- persist settings (keys stay in this browser only) ---- */
+const FIELDS = ['en_eleven','en_gemini','en_azure','en_browser','k_eleven','m_eleven','v_eleven','k_gemini','m_gemini','v_gemini','k_azure','r_azure','v_azure','rate'];
+(function load(){
+  let s = {}; try { s = JSON.parse(localStorage.getItem(LS) || '{}'); } catch(e){}
+  FIELDS.forEach(f => { const el = $(f); if (!(f in s)) return; if (el.type === 'checkbox') el.checked = s[f]; else el.value = s[f]; });
+  $('passages').value = (s.passages || DEFAULT_PASSAGES.join('\n'));
+})();
+function save(){
+  const s = {passages: $('passages').value};
+  FIELDS.forEach(f => { const el = $(f); s[f] = el.type === 'checkbox' ? el.checked : el.value; });
+  localStorage.setItem(LS, JSON.stringify(s));
+}
+
+/* ---- helpers ---- */
+const b64ToBytes = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+function pcmToWav(pcm, rate){ // 16-bit mono
+  const h = new ArrayBuffer(44), v = new DataView(h), w = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  w(0,'RIFF'); v.setUint32(4, 36 + pcm.length, true); w(8,'WAVE'); w(12,'fmt ');
+  v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,1,true);
+  v.setUint32(24,rate,true); v.setUint32(28,rate*2,true); v.setUint16(32,2,true); v.setUint16(34,16,true);
+  w(36,'data'); v.setUint32(40, pcm.length, true);
+  return new Blob([h, pcm], {type:'audio/wav'});
+}
+const esc = s => s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
+async function httpErr(r){ let t=''; try{ t=(await r.text()).slice(0,200);}catch(e){} return new Error(r.status + ' ' + t); }
+
+/* ---- engines: each returns {blob} or {speak:true} ---- */
+const ENGINES = {
+  browser: {label:'קול הדפדפן', enabled:()=>$('en_browser').checked, async make(){ return {speak:true}; }},
+  eleven: {label:'ElevenLabs', enabled:()=>$('en_eleven').checked && $('k_eleven').value.trim(),
+    async make(text){
+      const model = $('m_eleven').value;
+      const body = {text, model_id: model};
+      if (model !== 'eleven_v3') body.language_code = 'he';
+      const r = await fetch('https://api.elevenlabs.io/v1/text-to-speech/' + encodeURIComponent($('v_eleven').value.trim()) + '?output_format=mp3_44100_128',
+        {method:'POST', headers:{'xi-api-key':$('k_eleven').value.trim(),'Content-Type':'application/json'}, body: JSON.stringify(body)});
+      if (!r.ok) throw await httpErr(r);
+      return {blob: await r.blob()};
+    }},
+  gemini: {label:'Gemini TTS', enabled:()=>$('en_gemini').checked && $('k_gemini').value.trim(),
+    async make(text){
+      const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + $('m_gemini').value + ':generateContent';
+      const r = await fetch(url, {method:'POST', headers:{'x-goog-api-key':$('k_gemini').value.trim(),'Content-Type':'application/json'},
+        body: JSON.stringify({contents:[{parts:[{text}]}], generationConfig:{responseModalities:['AUDIO'],
+          speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:$('v_gemini').value.trim()}}}}})});
+      if (!r.ok) throw await httpErr(r);
+      const j = await r.json();
+      const d = j.candidates?.[0]?.content?.parts?.find(p => p.inlineData)?.inlineData?.data;
+      if (!d) throw new Error('אין אודיו בתשובה');
+      return {blob: pcmToWav(b64ToBytes(d), 24000)};
+    }},
+  azure: {label:'Azure ' , enabled:()=>$('en_azure').checked && $('k_azure').value.trim(),
+    async make(text){
+      const pct = Math.round(($('rate').value - 1) * 100);
+      const ssml = `<speak version="1.0" xml:lang="he-IL" xmlns="http://www.w3.org/2001/10/synthesis"><voice name="${$('v_azure').value}"><prosody rate="${pct>=0?'+':''}${pct}%">${esc(text)}</prosody></voice></speak>`;
+      const r = await fetch(`https://${$('r_azure').value.trim()}.tts.speech.microsoft.com/cognitiveservices/v1`,
+        {method:'POST', headers:{'Ocp-Apim-Subscription-Key':$('k_azure').value.trim(),'Content-Type':'application/ssml+xml',
+          'X-Microsoft-OutputFormat':'audio-24khz-96kbitrate-mono-mp3'}, body: ssml});
+      if (!r.ok) throw await httpErr(r);
+      return {blob: await r.blob()};
+    }}
+};
+
+/* ---- run ---- */
+let session = null;
+$('go').onclick = async () => {
+  save();
+  $('log').textContent = '';
+  const passages = $('passages').value.split('\n').map(s => s.trim()).filter(Boolean);
+  const active = Object.keys(ENGINES).filter(k => ENGINES[k].enabled());
+  if (active.length < 2) { log('צריך לפחות שני מנועים פעילים (סמנו וי והכניסו מפתח).'); return; }
+  $('go').disabled = true;
+  const items = passages.map(text => ({text, opts: []}));
+  const failed = {};
+  for (let i = 0; i < items.length; i++) {
+    for (const k of active) {
+      if (k === 'browser') { items[i].opts.push({engine:k, speak:true}); continue; }
+      if (failed[k]) continue;
+      log(`מייצר קטע ${i+1}/${items.length} – ${ENGINES[k].label}…`);
+      try {
+        const res = await ENGINES[k].make(items[i].text);
+        items[i].opts.push({engine:k, url: URL.createObjectURL(res.blob)});
+      } catch (e) {
+        log(`✗ ${ENGINES[k].label}: ${e.message}${/Failed to fetch/.test(e.message) ? ' (כנראה מפתח שגוי או חסימת CORS)' : ''}`);
+        failed[k] = true;
+      }
+    }
+  }
+  $('go').disabled = false;
+  const ok = active.filter(k => !failed[k]);
+  if (ok.length < 2) { log('פחות משני מנועים הצליחו, אין מה להשוות.'); return; }
+  // shuffle options per passage, assign blind labels
+  items.forEach(it => {
+    for (let i = it.opts.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [it.opts[i], it.opts[j]] = [it.opts[j], it.opts[i]]; }
+    it.opts.forEach((o, i) => { o.label = 'ABCDEFG'[i]; o.score = 0; });
+  });
+  session = {items, engines: ok};
+  renderTest();
+};
+
+let playing = null;
+function stopAll(){ speechSynthesis.cancel(); if (playing) { playing.pause(); playing = null; } }
+function play(opt, text){
+  stopAll();
+  if (opt.speak) {
+    const u = new SpeechSynthesisUtterance(text); u.lang = 'he-IL'; u.rate = +$('rate').value || 1;
+    const v = speechSynthesis.getVoices().find(v => /^(he|iw)/i.test(v.lang)); if (v) u.voice = v;
+    speechSynthesis.speak(u);
+  } else { playing = new Audio(opt.url); playing.play(); }
+}
+
+function renderTest(){
+  $('setup').hidden = true; $('test').hidden = false;
+  const t = $('test'); t.innerHTML = '<h2>האזינו ודרגו (1 גרוע – 5 מצוין)</h2><p class="note">הסדר מעורבב בכל קטע. כדאי להאזין עם אוזניות. התמקדו בהטעמה, בהגייה נכונה של המילים הקשות ובזרימה.</p>';
+  session.items.forEach((it, ii) => {
+    const c = document.createElement('div'); c.className = 'card';
+    c.innerHTML = `<div class="note">קטע ${ii+1}</div><div class="text">${esc(it.text)}</div>`;
+    it.opts.forEach(o => {
+      const row = document.createElement('div'); row.className = 'opt';
+      row.innerHTML = `<span class="name">${o.label}</span><button class="sec">▶ השמעה</button><span class="stars"></span>`;
+      row.querySelector('button').onclick = () => play(o, it.text);
+      const st = row.querySelector('.stars');
+      for (let n = 1; n <= 5; n++) {
+        const b = document.createElement('button'); b.textContent = n;
+        b.onclick = () => { o.score = n; [...st.children].forEach((x, i) => x.classList.toggle('on', i + 1 === n)); };
+        st.appendChild(b);
+      }
+      c.appendChild(row);
+    });
+    t.appendChild(c);
+  });
+  const fin = document.createElement('p'); fin.innerHTML = '<button id="reveal">סיום וחשיפת התוצאות</button> <button class="sec" id="back">חזרה להגדרות</button>';
+  t.appendChild(fin);
+  $('reveal').onclick = reveal;
+  $('back').onclick = () => { stopAll(); $('test').hidden = true; $('results').hidden = true; $('setup').hidden = false; };
+}
+
+function reveal(){
+  stopAll();
+  const sums = {}, cnt = {};
+  session.items.forEach(it => it.opts.forEach(o => { if (o.score) { sums[o.engine] = (sums[o.engine]||0) + o.score; cnt[o.engine] = (cnt[o.engine]||0) + 1; } }));
+  const rows = session.engines.map(k => ({k, avg: cnt[k] ? sums[k]/cnt[k] : 0, n: cnt[k]||0})).sort((a,b) => b.avg - a.avg);
+  const R = $('results'); R.hidden = false;
+  R.innerHTML = '<h2>תוצאות</h2><div class="card"><table><tr><th>מנוע</th><th>ממוצע</th><th></th></tr>' +
+    rows.map(r => `<tr><td>${esc(ENGINES[r.k].label)}${r.k==='eleven' ? ' ('+esc($('m_eleven').value)+')' : r.k==='gemini' ? ' ('+esc($('m_gemini').value)+')' : r.k==='azure' ? ' ('+esc($('v_azure').value)+')' : ''}</td><td>${r.avg ? r.avg.toFixed(2) : '–'} <span class="note">(${r.n} דירוגים)</span></td><td style="width:40%"><div class="bar" style="width:${r.avg*20}%"></div></td></tr>`).join('') +
+    '</table></div><p class="note">אחרי החשיפה אפשר ללחוץ "חזרה להגדרות" ולנסות קול או מודל אחר, או קטעים מהספר שלכם.</p>';
+  session.items.forEach((it, i) => {}); // labels stay hidden until here; show mapping per passage
+  const map = document.createElement('div'); map.className = 'card';
+  map.innerHTML = '<div class="note">מי היה מי בכל קטע</div>' + session.items.map((it, i) => `<div>קטע ${i+1}: ` + it.opts.map(o => `${o.label}=${esc(ENGINES[o.engine].label)}`).join(' · ') + '</div>').join('');
+  R.appendChild(map);
+  R.scrollIntoView({behavior:'smooth'});
+}
+speechSynthesis.getVoices();
+</script>
+</body>
+</html>
