@@ -52,10 +52,10 @@
       <div class="row">
         <div><label for="k_eleven">API key</label><input id="k_eleven" type="password" autocomplete="off" placeholder="xi-api-key"></div>
         <div><label for="m_eleven">מודל</label>
-          <select id="m_eleven"><option value="eleven_v3">eleven_v3</option><option value="eleven_flash_v2_5">eleven_flash_v2_5</option><option value="eleven_multilingual_v2">eleven_multilingual_v2 (כנראה גרוע בעברית)</option></select></div>
+          <select id="m_eleven"><option value="eleven_flash_v2_5">eleven_flash_v2_5</option><option value="eleven_v3">eleven_v3</option></select></div>
       </div>
       <label for="v_eleven">Voice ID</label><input id="v_eleven" value="21m00Tcm4TlvDq8ikWAM">
-      <div class="note">אפשר להחליף ל-Voice ID אחר מהספרייה שלכם. כדאי לנסות כמה קולות.</div>
+      <div class="note">אפשר להחליף ל-Voice ID אחר. <b>חינם?</b> התוכנית החינמית כוללת כ-10,000 קרדיט בחודש (בערך 10 דקות), אבל מקורות סותרים אם ה-API פתוח בה ואם v3 כלול. אם תקבלו שגיאה 401/402 – זה המצב, והמנוע ידולג. אין חיוב אוטומטי אלא אם תשדרגו בעצמכם. <a href="https://elevenlabs.io/app/settings/api-keys" target="_blank" rel="noopener">להוצאת מפתח ←</a></div>
     </div>
 
     <div class="card" data-eng="gemini">
@@ -63,9 +63,10 @@
       <div class="row">
         <div><label for="k_gemini">API key (Google AI Studio)</label><input id="k_gemini" type="password" autocomplete="off"></div>
         <div><label for="m_gemini">מודל</label>
-          <select id="m_gemini"><option>gemini-2.5-flash-preview-tts</option><option>gemini-2.5-pro-preview-tts</option></select></div>
+          <select id="m_gemini"><option>gemini-2.5-flash-preview-tts</option></select></div>
       </div>
       <label for="v_gemini">שם קול</label><input id="v_gemini" value="Kore">
+      <div class="note"><b>חינם?</b> מפתח מ-AI Studio בלי הפעלת חיוב לא יכול לחייב אתכם. לא הצלחתי לאמת שמודל ה-TTS כלול במכסה החינמית. אם לא, תקבלו שגיאת מכסה (429) והמנוע ידולג. <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">להוצאת מפתח ←</a></div>
     </div>
 
     <div class="card" data-eng="azure">
@@ -76,6 +77,7 @@
       </div>
       <label for="v_azure">קול</label>
       <select id="v_azure"><option>he-IL-AvriNeural</option><option>he-IL-HilaNeural</option></select>
+      <div class="note"><b>חינם – מאומת:</b> שכבת Free F0 נותנת 500,000 תווים בחודש. ביצירת המשאב בוחרים Pricing tier = <b>Free F0</b>. ההרשמה לחשבון Azure לרוב דורשת כרטיס אשראי לאימות. אחרי היצירה: Keys and Endpoint, מעתיקים KEY 1 ואת ה-Location/Region לשדות למעלה. <a href="https://portal.azure.com/#create/Microsoft.CognitiveServicesSpeechServices" target="_blank" rel="noopener">ליצירת משאב Speech ←</a></div>
     </div>
 
     <div class="card">
