@@ -12,117 +12,156 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@400;500;700&family=Heebo:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
-/* Layout idea: a one-screen audiobook player. Library on top, then a reading pane above a fixed player bar. */
+/* Design tokens. Three reading themes (light, sepia, dark); "auto" follows the system. */
 :root{
-  --bg:#f4f6f7; --surface:#ffffff; --ink:#17242b; --muted:#5b6b74; --line:#dbe3e7;
-  --accent:#0b7a75; --accent-ink:#ffffff; --accent-soft:#d5efec; --danger:#b3261e;
+  --bg:#f2f5f4; --paper:#fbfaf6; --surface:#ffffff; --ink:#14211f; --muted:#52615d; --line:#dfe6e3;
+  --chip:rgba(20,33,31,.05); --accent:#0b7a75; --accent-ink:#ffffff; --accent-soft:#dcf0ee; --hl:rgba(11,122,117,.15);
+  --danger:#b3261e; --shadow:0 1px 2px rgba(16,33,31,.06),0 10px 28px rgba(16,33,31,.10);
   --font-display:'Frank Ruhl Libre','Times New Roman',serif;
   --font-body:'Heebo','Segoe UI',Arial,sans-serif;
+  --fs:1.3rem; --ease:cubic-bezier(.2,.8,.2,1);
   color-scheme:light;
 }
 @media (prefers-color-scheme:dark){
-  :root:not([data-theme="light"]){
-    --bg:#10181c; --surface:#172329; --ink:#e6eef0; --muted:#93a5ac; --line:#263840;
-    --accent:#4fd1c5; --accent-ink:#06201e; --accent-soft:#1c3d3d; --danger:#f2b8b5;
-    color-scheme:dark;
+  :root:not([data-theme]){
+    --bg:#0c1214; --paper:#0f1719; --surface:#162125; --ink:#e9f1ef; --muted:#9fb1ac; --line:#243338;
+    --chip:rgba(233,241,239,.07); --accent:#4fd1c5; --accent-ink:#052321; --accent-soft:#1a3a39; --hl:rgba(79,209,197,.20);
+    --danger:#f2b8b5; --shadow:0 10px 28px rgba(0,0,0,.45); color-scheme:dark;
   }
 }
 :root[data-theme="dark"]{
-  --bg:#10181c; --surface:#172329; --ink:#e6eef0; --muted:#93a5ac; --line:#263840;
-  --accent:#4fd1c5; --accent-ink:#06201e; --accent-soft:#1c3d3d; --danger:#f2b8b5;
-  color-scheme:dark;
+  --bg:#0c1214; --paper:#0f1719; --surface:#162125; --ink:#e9f1ef; --muted:#9fb1ac; --line:#243338;
+  --chip:rgba(233,241,239,.07); --accent:#4fd1c5; --accent-ink:#052321; --accent-soft:#1a3a39; --hl:rgba(79,209,197,.20);
+  --danger:#f2b8b5; --shadow:0 10px 28px rgba(0,0,0,.45); color-scheme:dark;
+}
+:root[data-theme="sepia"]{
+  --bg:#e9dfc6; --paper:#f4ecd8; --surface:#faf4e4; --ink:#33291b; --muted:#6a5b43; --line:#dccfae;
+  --chip:rgba(51,41,27,.06); --accent:#0b6e69; --accent-ink:#ffffff; --accent-soft:#e4dcc0; --hl:rgba(11,110,105,.17);
+  --shadow:0 1px 2px rgba(51,41,27,.08),0 10px 28px rgba(51,41,27,.14);
 }
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body{height:100%;margin:0}
-body{background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:16px;line-height:1.5;-webkit-tap-highlight-color:transparent}
-button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
-button:focus-visible,select:focus-visible,input:focus-visible,label:focus-within{outline:3px solid var(--accent);outline-offset:2px;border-radius:8px}
+body{background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:16px;line-height:1.5;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%;overscroll-behavior:none}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0;touch-action:manipulation;transition:background .15s,color .15s,transform .12s,opacity .15s,border-color .15s}
+button:disabled{opacity:.35;cursor:default}
+button:active:not(:disabled){transform:scale(.95)}
+button:focus-visible,select:focus-visible,input:focus-visible,label:focus-within{outline:3px solid var(--accent);outline-offset:2px;border-radius:12px}
 svg.i{width:24px;height:24px;fill:currentColor;flex:none}
 svg.s{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
-.flip{transform:scaleX(-1)}
-#app{height:100%;display:flex;flex-direction:column}
+#app{height:100vh;height:100dvh;display:flex;flex-direction:column}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+@keyframes sheetUp{from{opacity:0;transform:translateY(28px)}to{opacity:1;transform:none}}
+@keyframes spin{to{transform:rotate(360deg)}}
 
 /* Library */
-#home{flex:1;overflow:auto;padding:max(24px,env(safe-area-inset-top)) 16px 32px}
-.wrap{max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:24px}
-h1{font-family:var(--font-display);font-size:2rem;margin:8px 0 0;line-height:1.2;text-wrap:balance}
-.lead{margin:0;color:var(--muted);max-width:42ch}
-.drop{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;padding:32px 16px;border:2px dashed var(--line);border-radius:16px;background:var(--surface);cursor:pointer;transition:border-color .15s,background .15s}
+#home{flex:1;overflow:auto;padding:max(28px,env(safe-area-inset-top)) 20px 40px;animation:fade .25s}
+.wrap{max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:28px}
+.brand{display:flex;align-items:center;gap:12px;color:var(--muted);font-weight:500;font-size:.95rem}
+.brand img{width:40px;height:40px;border-radius:11px;box-shadow:var(--shadow)}
+h1{font-family:var(--font-display);font-size:2.4rem;margin:0;line-height:1.15;font-weight:700;text-wrap:balance}
+.lead{margin:10px 0 0;color:var(--muted);font-size:1.05rem;max-width:34ch;text-wrap:pretty}
+.drop{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;padding:36px 20px 28px;border:1.5px dashed var(--line);border-radius:22px;background:var(--surface);cursor:pointer;transition:border-color .15s,background .15s,box-shadow .15s}
 .drop:hover,.drop.over{border-color:var(--accent);background:var(--accent-soft)}
-.drop strong{font-size:1.1rem}
-.drop span{color:var(--muted);font-size:.9rem}
+.drop .ico{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent);margin-bottom:8px}
+.drop .ico svg{width:30px;height:30px}
+.drop strong{font-size:1.15rem}
+.drop span.hint{color:var(--muted);font-size:.9rem;max-width:32ch}
+.drop .pick{margin-top:14px;display:inline-block;background:var(--accent);color:var(--accent-ink);padding:12px 24px;border-radius:999px;font-weight:700}
 .drop input{position:absolute;opacity:0;width:1px;height:1px}
-.status{padding:12px 16px;border-radius:12px;background:var(--accent-soft)}
+.status{display:flex;align-items:center;gap:10px;padding:14px 16px;border-radius:14px;background:var(--accent-soft);animation:rise .25s var(--ease)}
+.status.busy::before{content:"";width:18px;height:18px;border-radius:50%;border:2.5px solid var(--accent);border-top-color:transparent;animation:spin .8s linear infinite;flex:none}
 .status.err{background:transparent;border:1px solid var(--danger);color:var(--danger)}
-h2{font-size:1rem;margin:0 0 8px;color:var(--muted);font-weight:500}
-.shelf{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
-.book{display:flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:4px}
-.book .open{flex:1;min-width:0;text-align:right;padding:12px;border-radius:8px;display:flex;flex-direction:column;gap:2px}
-.book .t{font-family:var(--font-display);font-size:1.15rem;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.book .m{color:var(--muted);font-size:.85rem}
-.book .del{color:var(--muted);padding:12px;border-radius:8px}
-.book .del:hover{color:var(--danger)}
-.note{color:var(--muted);font-size:.85rem;margin:0}
+h2{font-size:.85rem;margin:0 0 10px;color:var(--muted);font-weight:700;letter-spacing:.02em}
+.shelf{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.book{display:flex;align-items:center;gap:4px;background:var(--surface);border-radius:18px;padding:8px;box-shadow:0 1px 2px rgba(16,33,31,.05);animation:rise .3s var(--ease) both}
+.book .open{flex:1;min-width:0;text-align:start;padding:6px;border-radius:12px;display:flex;align-items:center;gap:14px}
+.book .open:hover{background:var(--chip)}
+.cover{width:50px;height:70px;border-radius:10px 5px 5px 10px;display:grid;place-items:center;flex:none;color:#fff;font-family:var(--font-display);font-size:1.6rem;font-weight:700;background:linear-gradient(145deg,hsl(var(--h) 42% 38%),hsl(calc(var(--h) + 28) 48% 24%));box-shadow:inset -3px 0 0 rgba(255,255,255,.14),0 2px 6px rgba(0,0,0,.18)}
+.book .txt{min-width:0;flex:1;display:flex;flex-direction:column;gap:2px}
+.book .t{font-family:var(--font-display);font-size:1.2rem;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.book .m{color:var(--muted);font-size:.85rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pg{height:4px;border-radius:2px;background:var(--line);overflow:hidden;margin-top:8px}
+.pg i{display:block;height:100%;width:var(--w);background:var(--accent);border-radius:2px}
+.book .del{color:var(--muted);min-width:48px;height:48px;border-radius:12px;display:grid;place-items:center;font-size:.8rem;font-weight:700}
+.book .del:hover{color:var(--danger);background:var(--chip)}
+.book .del.sure{color:var(--danger);background:var(--chip)}
+.note{color:var(--muted);font-size:.85rem;margin:0;text-wrap:pretty}
 
 /* Player */
-#player{flex:1;min-height:0;display:flex;flex-direction:column}
-.top{display:flex;align-items:center;gap:4px;padding:max(8px,env(safe-area-inset-top)) 8px 8px;border-bottom:1px solid var(--line);background:var(--surface)}
+#player{flex:1;min-height:0;display:flex;flex-direction:column;animation:rise .3s var(--ease)}
+.top{display:flex;align-items:center;gap:4px;padding:max(8px,env(safe-area-inset-top)) 8px 6px;background:var(--paper)}
 .top .ttl{flex:1;min-width:0;text-align:center}
 .top .bk{font-size:.8rem;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.top .ch{font-family:var(--font-display);font-weight:700;font-size:1.1rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ib{width:44px;height:44px;display:grid;place-items:center;border-radius:50%}
-.ib:hover{background:var(--accent-soft)}
-#reader{flex:1;min-height:0;overflow:auto;padding:24px 16px 32px;scroll-behavior:smooth}
-@media (prefers-reduced-motion:reduce){#reader{scroll-behavior:auto}}
-.page{max-width:40rem;margin:0 auto;font-family:var(--font-display);font-size:1.3rem;line-height:1.95}
-.page p{margin:0 0 1.1em}
-.page p.h{font-weight:700;font-size:1.55rem;line-height:1.4;margin-top:.6em}
-.page .c{border-radius:6px;cursor:pointer;padding:1px 0;transition:background .2s}
-.page .c:hover{background:var(--accent-soft)}
-.page .c.now{background:var(--accent-soft);box-shadow:0 0 0 3px var(--accent-soft)}
-.bar{background:var(--surface);border-top:1px solid var(--line);padding:12px 16px max(12px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px}
-.bar>*{width:100%;max-width:560px;margin-inline:auto}
-.prog{display:flex;flex-direction:column;gap:2px}
-input[type=range]{width:100%;accent-color:var(--accent);height:28px;margin:0}
+.top .ch{font-family:var(--font-display);font-weight:700;font-size:1.1rem;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ib{width:48px;height:48px;display:grid;place-items:center;border-radius:50%;flex:none}
+.ib:hover:not(:disabled){background:var(--chip)}
+#reader{flex:1;min-height:0;overflow:auto;background:var(--paper);padding:12px 22px 40px;scroll-behavior:smooth;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+@media (prefers-reduced-motion:reduce){#reader{scroll-behavior:auto}*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+.page{max-width:36rem;margin:0 auto;font-family:var(--font-display);font-size:var(--fs);line-height:1.95;animation:fade .35s}
+.page p{margin:0 0 1.15em;text-wrap:pretty;hyphens:manual}
+.page p.h{font-weight:700;font-size:1.35em;line-height:1.4;margin:.4em 0 .9em}
+.page .c{cursor:pointer;border-radius:.4em;-webkit-box-decoration-break:clone;box-decoration-break:clone;padding:.08em .18em;margin:0 -.18em;transition:background .25s}
+.page .c.now{background:var(--hl)}
+.bar{background:var(--surface);border-radius:24px 24px 0 0;box-shadow:0 -6px 24px rgba(16,33,31,.08);padding:10px 20px max(14px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:6px;position:relative;z-index:2}
+.bar>*{width:100%;max-width:520px;margin-inline:auto}
+.prog{display:flex;flex-direction:column;gap:0}
+.seek{-webkit-appearance:none;appearance:none;width:100%;height:32px;background:transparent;margin:0;cursor:pointer;--p:0%}
+.seek::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(to right,var(--accent) var(--p),var(--line) var(--p))}
+.seek::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:var(--accent);border:3px solid var(--surface);margin-top:-8px;box-shadow:0 1px 4px rgba(0,0,0,.35)}
+.seek::-moz-range-track{height:4px;border-radius:2px;background:var(--line)}
+.seek::-moz-range-progress{height:4px;border-radius:2px;background:var(--accent)}
+.seek::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:var(--accent);border:3px solid var(--surface)}
 .times{display:flex;justify-content:space-between;color:var(--muted);font-size:.8rem;font-variant-numeric:tabular-nums}
-.ctl{display:flex;justify-content:center;align-items:center;gap:8px}
+.ctl{display:flex;justify-content:space-between;align-items:center;gap:4px;padding:2px 4px}
 .ctl .ib{width:52px;height:52px}
-.ctl .play{width:68px;height:68px;background:var(--accent);color:var(--accent-ink)}
+.ctl .play{width:72px;height:72px;background:var(--accent);color:var(--accent-ink);box-shadow:0 8px 20px color-mix(in srgb,var(--accent) 38%,transparent)}
 .ctl .play:hover{background:var(--accent)}
-.ctl .play svg{width:34px;height:34px}
-.row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.chip{display:flex;align-items:center;justify-content:center;gap:6px;padding:10px 8px;border:1px solid var(--line);border-radius:999px;font-size:.9rem;font-variant-numeric:tabular-nums;min-height:44px}
+.ctl .play svg{width:36px;height:36px}
+.row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding-top:2px}
+.chip{display:flex;align-items:center;justify-content:center;gap:6px;padding:10px 8px;background:var(--chip);border:1.5px solid transparent;border-radius:14px;font-size:.9rem;font-weight:500;font-variant-numeric:tabular-nums;min-height:48px}
 .chip:hover{border-color:var(--accent)}
-.chip.on{background:var(--accent-soft);border-color:var(--accent)}
+.chip.on{background:var(--accent-soft);border-color:var(--accent);font-weight:700}
 .chip svg{width:20px;height:20px}
 
 /* Sheets */
-.scrim{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:10}
-.sheet{position:fixed;inset-inline:0;bottom:0;z-index:11;background:var(--surface);border-radius:20px 20px 0 0;max-height:78%;display:flex;flex-direction:column;padding-bottom:env(safe-area-inset-bottom);box-shadow:0 -8px 32px rgba(0,0,0,.25)}
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:10;animation:fade .2s}
+.sheet{position:fixed;inset-inline:0;bottom:0;z-index:11;background:var(--surface);border-radius:24px 24px 0 0;max-height:82%;display:flex;flex-direction:column;padding-bottom:env(safe-area-inset-bottom);box-shadow:0 -12px 40px rgba(0,0,0,.28);animation:sheetUp .3s var(--ease)}
+.sheet::before{content:"";flex:none;width:40px;height:4px;border-radius:2px;background:var(--line);margin:10px auto 0}
 .sheet>*{max-width:560px;width:100%;margin-inline:auto}
-.sheet header{display:flex;align-items:center;justify-content:space-between;padding:16px 16px 8px}
-.sheet h3{margin:0;font-size:1.1rem}
-.sheet .body{overflow:auto;padding:0 16px 20px;display:flex;flex-direction:column;gap:12px}
+.sheet header{display:flex;align-items:center;justify-content:space-between;padding:6px 20px 6px 8px}
+.sheet h3{margin:0;font-size:1.15rem;padding-inline-start:12px}
+.sheet .body{overflow:auto;padding:4px 20px 24px;display:flex;flex-direction:column;gap:20px}
+.sec{display:flex;flex-direction:column;gap:10px}
+.sec>h4{margin:0;font-size:.8rem;font-weight:700;color:var(--muted);letter-spacing:.02em}
 .list{list-style:none;margin:0;padding:0}
-.list button{width:100%;text-align:right;display:flex;gap:12px;align-items:baseline;padding:12px;border-radius:10px}
-.list button:hover{background:var(--accent-soft)}
+.list button{width:100%;text-align:start;display:flex;gap:14px;align-items:center;padding:14px 12px;border-radius:14px;min-height:52px}
+.list button:hover{background:var(--chip)}
 .list button[aria-current=true]{background:var(--accent-soft);font-weight:700}
-.list .n{color:var(--muted);min-width:1.8em;font-variant-numeric:tabular-nums}
-.list .d{margin-inline-start:auto;color:var(--muted);font-size:.85rem;white-space:nowrap;font-weight:400}
+.list .n{color:var(--muted);min-width:1.8em;font-variant-numeric:tabular-nums;text-align:center}
+.list .t{flex:1;min-width:0}
+.list .d{color:var(--muted);font-size:.85rem;white-space:nowrap;font-weight:400}
 .opts{display:flex;flex-wrap:wrap;gap:8px}
-.opts .chip{padding-inline:16px}
-label.f{display:flex;flex-direction:column;gap:6px;font-size:.9rem;color:var(--muted)}
-select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px}
-.btn{background:var(--accent);color:var(--accent-ink);padding:12px 16px;border-radius:12px;font-weight:700;text-align:center}
-.warn{padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);font-size:.9rem}
-.toast{position:fixed;inset-inline:16px;bottom:200px;z-index:20;margin-inline:auto;max-width:420px;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;text-align:center;font-size:.9rem}
-.install{position:fixed;inset-inline:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:30;margin-inline:auto;max-width:520px;display:flex;align-items:center;gap:12px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:16px;padding:12px 14px;box-shadow:0 8px 32px rgba(0,0,0,.3)}
-.install img{width:44px;height:44px;border-radius:10px}
-.install .t{flex:1;font-size:.9rem;line-height:1.3}
-.install .t strong{display:block;font-size:1rem}
-.install .btn{padding:10px 16px}
-.install .x{padding:8px;color:var(--muted);font-size:1.2rem;line-height:1}
+.opts .chip{padding-inline:16px;min-width:64px}
+.seg{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.rates{display:grid;grid-template-columns:repeat(4,1fr)}
+.rates .chip{min-width:0;padding-inline:4px}
+.step{display:flex;align-items:center;gap:12px}
+.step .chip{flex:1 1 0;min-width:0;font-family:var(--font-display);font-weight:700}
+.step output{min-width:3.5em;text-align:center;color:var(--muted);font-variant-numeric:tabular-nums}
+select{font:inherit;color:var(--ink);background:var(--chip);border:1.5px solid transparent;border-radius:14px;padding:12px;min-height:48px;width:100%}
+.btn{background:var(--accent);color:var(--accent-ink);padding:12px 18px;border-radius:14px;font-weight:700;text-align:center;min-height:48px}
+.btn.ghost{background:var(--chip);color:var(--ink)}
+.warn{padding:14px;border-radius:14px;background:var(--chip);font-size:.9rem}
+.toast{position:fixed;inset-inline:16px;bottom:260px;z-index:20;margin-inline:auto;max-width:420px;background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:14px;text-align:center;font-size:.9rem;box-shadow:var(--shadow);animation:rise .25s var(--ease)}
+.install{position:fixed;inset-inline:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:30;margin-inline:auto;max-width:520px;display:flex;align-items:center;gap:12px;background:var(--surface);color:var(--ink);border-radius:18px;padding:12px 14px;box-shadow:var(--shadow);animation:sheetUp .35s var(--ease)}
+.install img{width:44px;height:44px;border-radius:11px}
+.install .t{flex:1;font-size:.88rem;line-height:1.35;color:var(--muted)}
+.install .t strong{display:block;font-size:1rem;color:var(--ink)}
+.install .btn{padding:10px 18px;min-height:44px;border-radius:999px}
+.install .x{width:40px;height:40px;color:var(--muted);font-size:1.1rem;border-radius:50%}
+body.in-player .install{display:none}
 </style>
 </head>
 <body>
@@ -130,15 +169,17 @@ select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(-
 
   <section id="home">
     <div class="wrap">
-      <div>
-        <h1>מקריא ספרים</h1>
+      <header>
+        <div class="brand"><img src="icon-192.png" alt="" width="40" height="40"></div>
+        <h1 style="margin-top:20px">מקריא ספרים</h1>
         <p class="lead">מעלים קובץ EPUB בלי הגנת DRM, והספר מוקרא בקול, מחולק לפרקים, עם טיימר שינה.</p>
-      </div>
+      </header>
       <label class="drop" id="drop">
         <input type="file" id="file" accept=".epub,application/epub+zip">
-        <svg class="s" viewBox="0 0 24 24" style="width:36px;height:36px"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>
+        <span class="ico"><svg class="s" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg></span>
         <strong>בחירת ספר או גרירה לכאן</strong>
-        <span>קובץ EPUB בלבד. הספר נשאר במכשיר שלך ולא נשלח לשום מקום.</span>
+        <span class="hint">קובץ EPUB בלבד. הספר נשאר במכשיר שלך ולא נשלח לשום מקום.</span>
+        <span class="pick">בחירת קובץ</span>
       </label>
       <div id="status" class="status" role="status" hidden></div>
       <div id="shelfWrap" hidden>
@@ -153,25 +194,25 @@ select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(-
     <div class="top">
       <button class="ib" id="backBtn" aria-label="חזרה לספרים"><svg class="s" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
       <div class="ttl"><div class="bk" id="bookTitle"></div><div class="ch" id="chTitle"></div></div>
-      <button class="ib" id="voiceBtn" aria-label="קול ומהירות"><svg class="i" viewBox="0 0 24 24"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg></button>
+      <button class="ib" id="voiceBtn" aria-label="הגדרות"><svg class="i" viewBox="0 0 24 24"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg></button>
     </div>
     <div id="reader"><div class="page" id="page"></div></div>
     <div class="bar">
       <div class="prog">
-        <input type="range" id="seek" min="0" max="0" value="0" aria-label="מיקום בפרק">
-        <div class="times"><span id="tLeft"></span><span id="tChap"></span></div>
+        <input class="seek" type="range" id="seek" min="0" max="0" value="0" aria-label="מיקום בפרק" dir="ltr">
+        <div class="times"><span id="tChap"></span><span id="tLeft"></span></div>
       </div>
-      <div class="ctl">
-        <button class="ib" id="prevCh" aria-label="לפרק הקודם"><svg class="i flip" viewBox="0 0 24 24"><path d="M6 6h2v12H6zM9.5 12l8.5 6V6z"/></svg></button>
+      <div class="ctl" dir="ltr">
+        <button class="ib" id="prevCh" aria-label="לפרק הקודם"><svg class="i" viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg></button>
         <button class="ib" id="back15" aria-label="אחורה 15 שניות"><svg class="i" viewBox="0 0 24 24"><path d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z"/><text x="12" y="17" font-size="7" text-anchor="middle" fill="currentColor" font-weight="700" font-family="sans-serif">15</text></svg></button>
         <button class="ib play" id="play" aria-label="הפעלה"><svg class="i" viewBox="0 0 24 24" id="playIcon"><path d="M8 5v14l11-7z"/></svg></button>
         <button class="ib" id="fwd15" aria-label="קדימה 15 שניות"><svg class="i" viewBox="0 0 24 24"><g transform="translate(24 0) scale(-1 1)"><path d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z"/></g><text x="12" y="17" font-size="7" text-anchor="middle" fill="currentColor" font-weight="700" font-family="sans-serif">15</text></svg></button>
-        <button class="ib" id="nextCh" aria-label="לפרק הבא"><svg class="i flip" viewBox="0 0 24 24"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg></button>
+        <button class="ib" id="nextCh" aria-label="לפרק הבא"><svg class="i" viewBox="0 0 24 24"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg></button>
       </div>
       <div class="row">
-        <button class="chip" id="speedBtn" aria-label="מהירות הקראה"><span id="speedLbl" dir="ltr">1×</span></button>
-        <button class="chip" id="sleepBtn"><svg class="i" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z"/></svg><span id="sleepLbl">טיימר שינה</span></button>
         <button class="chip" id="chaptersBtn"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16v2H4zM4 11h16v2H4zM4 16h10v2H4z"/></svg><span id="chLbl">פרקים</span></button>
+        <button class="chip" id="sleepBtn"><svg class="i" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z"/></svg><span id="sleepLbl">טיימר שינה</span></button>
+        <button class="chip" id="speedBtn" aria-label="מהירות הקראה"><svg class="i" viewBox="0 0 24 24"><path d="M20.38 8.57l-1.23 1.85a8 8 0 01-.22 7.58H5.07A8 8 0 0115.58 6.85l1.85-1.23A10 10 0 003.35 19a2 2 0 001.72 1h13.85a2 2 0 001.74-1 10 10 0 00-.27-10.44zm-9.79 6.84a2 2 0 002.83 0l5.66-8.49-8.49 5.66a2 2 0 000 2.83z"/></svg><span id="speedLbl" dir="ltr">1×</span></button>
       </div>
     </div>
   </section>
@@ -179,12 +220,12 @@ select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(-
 
 <div class="scrim" id="scrim" hidden></div>
 
-<div class="sheet" id="chSheet" role="dialog" aria-label="פרקים" hidden>
+<div class="sheet" id="chSheet" role="dialog" aria-modal="true" aria-label="פרקים" hidden>
   <header><h3>פרקים</h3><button class="ib" data-close aria-label="סגירה"><svg class="s" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
   <div class="body"><ul class="list" id="chList"></ul></div>
 </div>
 
-<div class="sheet" id="sleepSheet" role="dialog" aria-label="טיימר שינה" hidden>
+<div class="sheet" id="sleepSheet" role="dialog" aria-modal="true" aria-label="טיימר שינה" hidden>
   <header><h3>טיימר שינה</h3><button class="ib" data-close aria-label="סגירה"><svg class="s" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
   <div class="body">
     <div class="opts" id="sleepOpts"></div>
@@ -192,18 +233,28 @@ select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(-
   </div>
 </div>
 
-<div class="sheet" id="voiceSheet" role="dialog" aria-label="קול ומהירות" hidden>
-  <header><h3>קול ומהירות</h3><button class="ib" data-close aria-label="סגירה"><svg class="s" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+<div class="sheet" id="voiceSheet" role="dialog" aria-modal="true" aria-label="הגדרות" hidden>
+  <header><h3>הגדרות</h3><button class="ib" data-close aria-label="סגירה"><svg class="s" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
   <div class="body">
-    <div class="warn" id="noVoice" hidden></div>
-    <label class="f" for="voiceSel">קול
-      <select id="voiceSel"></select>
-    </label>
-    <div>
-      <div class="note" style="margin-bottom:8px">מהירות</div>
-      <div class="opts" id="rateOpts"></div>
+    <div class="sec">
+      <h4>קול</h4>
+      <div class="warn" id="noVoice" hidden></div>
+      <select id="voiceSel" aria-label="קול"></select>
+      <button class="btn ghost" id="testVoice">השמעת דוגמה</button>
     </div>
-    <button class="btn" id="testVoice">השמעת דוגמה</button>
+    <div class="sec">
+      <h4>מהירות הקראה</h4>
+      <div class="opts rates" id="rateOpts"></div>
+    </div>
+    <div class="sec">
+      <h4>מראה</h4>
+      <div class="seg" id="themeOpts" role="group" aria-label="ערכת צבעים"></div>
+      <div class="step" dir="ltr" role="group" aria-label="גודל טקסט">
+        <button class="chip" id="fsDown" aria-label="הקטנת הטקסט">א</button>
+        <output id="fsVal" aria-live="polite"></output>
+        <button class="chip" id="fsUp" aria-label="הגדלת הטקסט" style="font-size:1.3rem">א</button>
+      </div>
+    </div>
     <p class="note">במכשירים מסוימים ההקראה נעצרת כשהמסך ננעל. לשמיעה בשינה כדאי להשאיר את המסך דלוק ומעומעם, או להטעין את הטלפון ולהשאיר את הדפדפן פתוח.</p>
   </div>
 </div>
@@ -441,6 +492,34 @@ const S = {
 };
 const settings = ls.get('bk:settings', {rate: 1, voiceURI: ''});
 S.rate = settings.rate || 1; S.voiceURI = settings.voiceURI || '';
+settings.theme = settings.theme || 'auto'; settings.fs = settings.fs || 1.3;
+
+/* ---------- look: theme and text size ---------- */
+const THEMES = [['auto','אוטומטי'],['light','בהיר'],['sepia','חום'],['dark','כהה']];
+const THEME_BG = {light:'#f2f5f4', sepia:'#e9dfc6', dark:'#0c1214'};
+const FS_MIN = 1.0, FS_MAX = 1.9;
+function applyLook(){
+  const r = document.documentElement;
+  if (settings.theme === 'auto') r.removeAttribute('data-theme'); else r.setAttribute('data-theme', settings.theme);
+  r.style.setProperty('--fs', settings.fs + 'rem');
+  const t = settings.theme === 'auto' ? (matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light') : settings.theme;
+  document.querySelector('meta[name=theme-color]').setAttribute('content', THEME_BG[t]);
+  $('fsVal').textContent = Math.round(settings.fs / 1.3 * 100) + '%';
+  $('fsDown').disabled = settings.fs <= FS_MIN + .001; $('fsUp').disabled = settings.fs >= FS_MAX - .001;
+}
+function fillLook(){
+  const box = $('themeOpts'); box.textContent = '';
+  THEMES.forEach(([v, l]) => {
+    const b = document.createElement('button'); b.className = 'chip' + (settings.theme === v ? ' on' : '');
+    b.textContent = l; b.setAttribute('aria-pressed', settings.theme === v);
+    b.onclick = () => { settings.theme = v; ls.set('bk:settings', settings); applyLook(); fillLook(); };
+    box.appendChild(b);
+  });
+}
+function setFs(d){ settings.fs = Math.min(FS_MAX, Math.max(FS_MIN, Math.round((settings.fs + d) * 100) / 100)); ls.set('bk:settings', settings); applyLook(); }
+$('fsDown').onclick = () => setFs(-.1); $('fsUp').onclick = () => setFs(.1);
+matchMedia('(prefers-color-scheme:dark)').addEventListener('change', applyLook);
+applyLook();
 
 /* ---------- voices ---------- */
 let voices = [];
@@ -541,9 +620,10 @@ function loadChapter(n, {idx = 0, play: autoplay = false} = {}){
   S.chunks = buildChunks(ch);
   S.idx = Math.min(idx, Math.max(0, S.chunks.length - 1));
   const page = $('page'); page.textContent = '';
+  page.style.animation = 'none'; void page.offsetWidth; page.style.animation = '';
   S.spans = [];
   ch.paras.forEach((p, pi) => {
-    const el = document.createElement('p'); if (p.h) el.className = 'h';
+    const el = document.createElement('p'); el.dir = 'auto'; if (p.h) el.className = 'h';
     S.chunks.forEach((c, ci) => {
       if (c.p !== pi) return;
       const sp = document.createElement('span'); sp.className = 'c'; sp.textContent = c.t; sp.dataset.i = ci;
@@ -564,7 +644,7 @@ function mark(noScroll){
   const sp = S.spans[S.idx];
   if (sp){ sp.classList.add('now'); if (!noScroll) sp.scrollIntoView({block: 'center', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth'}); }
   lastMarked = S.idx;
-  $('seek').value = S.idx;
+  $('seek').value = S.idx; setProg();
   updTimes();
   if (S.playing && S.idx % 4 === 0) saveProgress();
 }
@@ -573,24 +653,25 @@ $('page').addEventListener('click', e => {
   seekTo(+sp.dataset.i, true);
 });
 
+function setProg(){ const m = +$('seek').max || 1; $('seek').style.setProperty('--p', (S.idx / m * 100) + '%'); }
 function mins(chars){ return Math.max(1, Math.round(chars / (CPS * S.rate) / 60)); }
 function updTimes(){
   if (!S.chunks.length){ $('tLeft').textContent = ''; $('tChap').textContent = ''; return; }
   let left = 0; for (let i = S.idx; i < S.chunks.length; i++) left += S.chunks[i].t.length;
   $('tLeft').textContent = 'נותרו כ-' + mins(left) + ' דק׳ בפרק';
   $('tChap').textContent = 'פרק ' + (S.chap + 1) + ' מתוך ' + S.book.chapters.length;
+  $('seek').setAttribute('aria-valuetext', $('tLeft').textContent);
 }
 function ui(){
   if (!S.book) return;
   $('bookTitle').textContent = S.book.title;
   $('chTitle').textContent = S.book.chapters[S.chap].title;
   $('seek').max = Math.max(0, S.chunks.length - 1);
-  $('seek').value = S.idx;
+  $('seek').value = S.idx; setProg();
   $('playIcon').innerHTML = S.playing ? '<path d="M6 5h4v14H6zM14 5h4v14h-4z"/>' : '<path d="M8 5v14l11-7z"/>';
   $('play').setAttribute('aria-label', S.playing ? 'השהיה' : 'הפעלה');
   $('speedLbl').textContent = S.rate + '×';
   $('prevCh').disabled = S.chap === 0; $('nextCh').disabled = S.chap >= S.book.chapters.length - 1;
-  $('prevCh').style.opacity = S.chap === 0 ? .35 : 1; $('nextCh').style.opacity = S.chap >= S.book.chapters.length - 1 ? .35 : 1;
   updTimes(); updSleepLbl();
 }
 function saveProgress(){
@@ -617,7 +698,7 @@ function fillRates(){
   const box = $('rateOpts'); box.textContent = '';
   RATES.forEach(r => {
     const b = document.createElement('button'); b.className = 'chip' + (Math.abs(r - S.rate) < .01 ? ' on' : '');
-    b.textContent = r + '×'; b.onclick = () => setRate(r); box.appendChild(b);
+    b.textContent = r + '×'; b.dir = 'ltr'; b.onclick = () => setRate(r); box.appendChild(b);
   });
 }
 $('voiceSel').onchange = e => {
@@ -648,8 +729,8 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape') closeSheet();
   if ($('player').hidden || openSheetEl || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
   if (e.code === 'Space'){ e.preventDefault(); $('play').click(); }
-  if (e.key === 'ArrowRight') skipSeconds(-15);
-  if (e.key === 'ArrowLeft') skipSeconds(15);
+  if (e.key === 'ArrowLeft') skipSeconds(-15);
+  if (e.key === 'ArrowRight') skipSeconds(15);
 });
 
 $('chaptersBtn').onclick = () => {
@@ -666,7 +747,7 @@ $('chaptersBtn').onclick = () => {
   openSheet('chSheet');
   const cur = ul.querySelector('[aria-current]'); if (cur) cur.scrollIntoView({block: 'center'});
 };
-$('voiceBtn').onclick = () => { fillRates(); fillVoiceSheet(); openSheet('voiceSheet'); };
+$('voiceBtn').onclick = () => { fillRates(); fillVoiceSheet(); fillLook(); openSheet('voiceSheet'); };
 
 /* ---------- sleep timer ---------- */
 const SLEEP_OPTS = [[5,'5 דק׳'],[10,'10 דק׳'],[15,'15 דק׳'],[30,'30 דק׳'],[45,'45 דק׳'],[60,'שעה'],['chapter','עד סוף הפרק']];
@@ -712,6 +793,8 @@ try {
     navigator.mediaSession.setActionHandler('pause', () => pause());
     navigator.mediaSession.setActionHandler('previoustrack', () => $('prevCh').click());
     navigator.mediaSession.setActionHandler('nexttrack', () => $('nextCh').click());
+    navigator.mediaSession.setActionHandler('seekbackward', () => skipSeconds(-15));
+    navigator.mediaSession.setActionHandler('seekforward', () => skipSeconds(15));
   }
 } catch(e){}
 
@@ -724,8 +807,9 @@ function toast(msg){
 
 /* ---------- home / library ---------- */
 function showStatus(msg, err){
-  const s = $('status'); s.hidden = !msg; s.textContent = msg || ''; s.classList.toggle('err', !!err);
+  const s = $('status'); s.hidden = !msg; s.textContent = msg || ''; s.classList.toggle('err', !!err); s.classList.toggle('busy', !!msg && !err && /…$/.test(msg));
 }
+const hue = t => { let h = 0; for (const c of t || '') h = (h * 31 + c.codePointAt(0)) % 360; return h; };
 async function renderShelf(){
   let list = [];
   try { list = await idb.all('meta'); } catch(e){}
@@ -736,24 +820,36 @@ async function renderShelf(){
     const li = document.createElement('li'); li.className = 'book';
     const open = document.createElement('button'); open.className = 'open';
     const p = ls.get('bk:p:' + m.id, null);
-    open.innerHTML = '<span class="t"></span><span class="m"></span>';
-    open.children[0].textContent = m.title;
-    open.children[1].textContent = (m.author ? m.author + ' · ' : '') + m.chapters + ' פרקים' + (p ? ' · ממשיכים מפרק ' + (p.c + 1) : '');
+    open.innerHTML = '<span class="cover"></span><span class="txt"><span class="t"></span><span class="m"></span><span class="pg"><i></i></span></span>';
+    const cv = open.children[0], tx = open.children[1];
+    cv.textContent = (m.title || '?').trim().charAt(0); cv.style.setProperty('--h', hue(m.title));
+    tx.children[0].textContent = m.title;
+    tx.children[1].textContent = (m.author ? m.author + ' · ' : '') + m.chapters + ' פרקים' + (p ? ' · ממשיכים מפרק ' + (p.c + 1) : '');
+    tx.children[2].hidden = !p;
+    if (p) tx.children[2].firstChild.style.setProperty('--w', Math.min(100, Math.round((p.c + 1) / m.chapters * 100)) + '%');
     open.onclick = async () => {
       showStatus('פותח את הספר…');
       try { const f = await idb.get('files', m.id); await openBook(f.buf, m.id); }
       catch(e){ showStatus(e.message || 'לא הצלחתי לפתוח את הספר.', true); }
     };
+    const TRASH = '<svg class="s" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
     const del = document.createElement('button'); del.className = 'del'; del.setAttribute('aria-label', 'מחיקת ' + m.title);
-    del.innerHTML = '<svg class="s" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
-    del.onclick = async () => { await idb.del('meta', m.id); await idb.del('files', m.id); ls.del('bk:p:' + m.id); renderShelf(); };
+    del.innerHTML = TRASH;
+    del.onclick = async () => {
+      if (!del.classList.contains('sure')){
+        del.classList.add('sure'); del.textContent = 'למחוק?';
+        setTimeout(() => { if (del.isConnected){ del.classList.remove('sure'); del.innerHTML = TRASH; } }, 3000);
+        return;
+      }
+      await idb.del('meta', m.id); await idb.del('files', m.id); ls.del('bk:p:' + m.id); renderShelf();
+    };
     li.appendChild(open); li.appendChild(del); ul.appendChild(li);
   });
 }
 async function openBook(buf, id){
   const book = await parseEpub(buf);
   S.book = book; S.bookId = id;
-  $('home').hidden = true; $('player').hidden = false; showStatus('');
+  $('home').hidden = true; $('player').hidden = false; document.body.classList.add('in-player'); showStatus('');
   const p = ls.get('bk:p:' + id, null);
   const c = p && p.c < book.chapters.length ? p.c : 0;
   loadChapter(c, {idx: p && p.c === c ? p.i : 0});
@@ -784,7 +880,7 @@ drop.addEventListener('drop', e => handleFile(e.dataTransfer.files[0]));
 
 $('backBtn').onclick = () => {
   pause(); clearSleep(); closeSheet();
-  $('player').hidden = true; $('home').hidden = false; renderShelf();
+  $('player').hidden = true; $('home').hidden = false; document.body.classList.remove('in-player'); renderShelf();
 };
 window.addEventListener('pagehide', saveProgress);
 if (!synth) showStatus('הדפדפן הזה לא תומך בהקראה. כדאי לנסות Chrome, Edge או Safari.', true);
