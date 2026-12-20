@@ -267,6 +267,8 @@ body.in-player .install{display:none}
 'use strict';
 const $ = id => document.getElementById(id);
 const synth = window.speechSynthesis;
+/* Inside the Android app, speech is done natively (keeps going with the screen off, shows in Android Auto). */
+const NB = window.NativeBridge || null;
 const CPS = 14; // estimated Hebrew characters spoken per second at 1x
 
 /* ---------- storage ---------- */
@@ -524,7 +526,7 @@ applyLook();
 /* ---------- voices ---------- */
 let voices = [];
 function loadVoices(){
-  if (!synth) return;
+  if (!synth || NB) return;
   const all = synth.getVoices();
   voices = all.filter(v => /^(he|iw)/i.test(v.lang));
   const score = v => (/natural|online|neural/i.test(v.name) ? 0 : /google/i.test(v.name) ? 1 : 2);
@@ -553,9 +555,18 @@ function fillVoiceSheet(){
   });
 }
 if (synth){ loadVoices(); synth.addEventListener('voiceschanged', loadVoices); }
+function setNativeVoices(list){
+  voices = (list || []).map(n => ({voiceURI: n, name: n, lang: 'he-IL'}));
+  fillVoiceSheet();
+}
+if (NB){
+  try { setNativeVoices(JSON.parse(NB.voices())); } catch(e){}
+  document.querySelectorAll('.note').forEach(n => { if (/ננעל/.test(n.textContent)) n.hidden = true; });
+}
 
 /* ---------- speech engine ---------- */
 function speakCurrent(){
+  if (NB){ mark(); NB.play(S.bookId, S.chap, S.idx, S.rate, S.voiceURI || ''); return; }
   if (!synth) return;
   synth.cancel();
   const my = ++S.gen;
@@ -593,6 +604,7 @@ function silentWavUrl(){
   return URL.createObjectURL(new Blob([buf], {type: 'audio/wav'}));
 }
 function keepAliveOn(){
+  if (NB) return;
   try {
     if (!keepAlive){ keepAlive = new Audio(silentWavUrl()); keepAlive.loop = true; keepAlive.volume = 0.05;
       keepAlive.addEventListener('pause', () => { if (S.playing) setTimeout(keepAliveOn, 300); }); }
@@ -602,16 +614,17 @@ function keepAliveOn(){
 function keepAliveOff(){ try { if (keepAlive) keepAlive.pause(); } catch(e){} }
 document.addEventListener('visibilitychange', () => {
   // if the system silenced the speech while the screen was off, pick up where we were
-  if (S.playing && synth && !synth.speaking) speakCurrent();
+  if (!NB && S.playing && synth && !synth.speaking) speakCurrent();
   if (S.playing) keepAliveOn();
 });
 function play(){
   if (!S.chunks.length) return;
-  if (!synth){ toast('הדפדפן הזה לא תומך בהקראה.'); return; }
+  if (!synth && !NB){ toast('הדפדפן הזה לא תומך בהקראה.'); return; }
   S.playing = true; keepAliveOn(); speakCurrent(); ui(); mediaMeta(); mediaState();
 }
 function pause(){
-  S.playing = false; keepAliveOff(); S.gen++; if (synth) synth.cancel(); ui(); mediaState(); saveProgress();
+  if (NB) try { NB.pause(); } catch(e){}
+  S.playing = false; keepAliveOff(); S.gen++; if (synth && !NB) synth.cancel(); ui(); mediaState(); saveProgress();
 }
 function seekTo(i, resume){
   S.idx = Math.max(0, Math.min(S.chunks.length - 1, i));
@@ -640,7 +653,7 @@ function chapterEnded(){
 
 /* ---------- chapters & rendering ---------- */
 function loadChapter(n, {idx = 0, play: autoplay = false} = {}){
-  if (synth){ S.gen++; synth.cancel(); }
+  if (synth && !NB){ S.gen++; synth.cancel(); }
   S.chap = n;
   const ch = S.book.chapters[n];
   S.chunks = buildChunks(ch);
@@ -703,6 +716,7 @@ function ui(){
 function saveProgress(){
   if (!S.bookId) return;
   ls.set('bk:p:' + S.bookId, {c: S.chap, i: S.idx, t: Date.now()});
+  if (NB) try { NB.savePos(S.bookId, S.chap, S.idx); } catch(e){}
 }
 
 /* ---------- controls ---------- */
@@ -732,6 +746,7 @@ $('voiceSel').onchange = e => {
   if (S.playing) speakCurrent();
 };
 $('testVoice').onclick = () => {
+  if (NB){ S.playing = false; ui(); NB.test(S.voiceURI || '', S.rate); return; }
   if (!synth) return;
   S.playing = false; keepAliveOff(); S.gen++; synth.cancel(); ui();
   const u = new SpeechSynthesisUtterance('שלום, כך נשמע הקול הזה כשהוא מקריא את הספר שלך.');
@@ -778,9 +793,10 @@ $('voiceBtn').onclick = () => { fillRates(); fillVoiceSheet(); fillLook(); openS
 /* ---------- sleep timer ---------- */
 const SLEEP_OPTS = [[5,'5 דק׳'],[10,'10 דק׳'],[15,'15 דק׳'],[30,'30 דק׳'],[45,'45 דק׳'],[60,'שעה'],['chapter','עד סוף הפרק']];
 let sleepTick = null;
-function clearSleep(){ S.sleep = {mode: null, endAt: 0}; clearInterval(sleepTick); sleepTick = null; updSleepLbl(); }
+function clearSleep(){ if (NB && S.sleep.mode) try { NB.setSleep('', 0); } catch(e){} S.sleep = {mode: null, endAt: 0}; clearInterval(sleepTick); sleepTick = null; updSleepLbl(); }
 function setSleep(v){
   clearSleep();
+  if (NB) try { NB.setSleep(v === 'chapter' ? 'chapter' : v ? 'time' : '', v && v !== 'chapter' ? v : 0); } catch(e){}
   if (v === 'chapter') S.sleep = {mode: 'chapter', endAt: 0};
   else if (v){
     S.sleep = {mode: 'time', endAt: Date.now() + v * 60000};
@@ -855,7 +871,7 @@ async function renderShelf(){
     if (p) tx.children[2].firstChild.style.setProperty('--w', Math.min(100, Math.round((p.c + 1) / m.chapters * 100)) + '%');
     open.onclick = async () => {
       showStatus('פותח את הספר…');
-      try { const f = await idb.get('files', m.id); await openBook(f.buf, m.id); }
+      try { if (NB) NB.pause(); const f = await idb.get('files', m.id); await openBook(f.buf, m.id); }
       catch(e){ showStatus(e.message || 'לא הצלחתי לפתוח את הספר.', true); }
     };
     const TRASH = '<svg class="s" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
@@ -867,16 +883,27 @@ async function renderShelf(){
         setTimeout(() => { if (del.isConnected){ del.classList.remove('sure'); del.innerHTML = TRASH; } }, 3000);
         return;
       }
-      await idb.del('meta', m.id); await idb.del('files', m.id); ls.del('bk:p:' + m.id); renderShelf();
+      await idb.del('meta', m.id); await idb.del('files', m.id); ls.del('bk:p:' + m.id); if (NB) try { NB.deleteBook(m.id); } catch(e){} renderShelf();
     };
     li.appendChild(open); li.appendChild(del); ul.appendChild(li);
   });
 }
-async function openBook(buf, id){
+function sendToNative(book, id){
+  if (!NB) return;
+  try {
+    if (NB.hasBook(id)) return;
+    NB.saveBook(id, JSON.stringify({id, title: book.title, author: book.author,
+      chapters: book.chapters.map(c => ({title: c.title, chunks: buildChunks(c).map(x => x.t)}))}));
+  } catch(e){}
+}
+async function openBook(buf, id, at){
   const book = await parseEpub(buf);
   S.book = book; S.bookId = id;
+  sendToNative(book, id);
   $('home').hidden = true; $('player').hidden = false; document.body.classList.add('in-player'); showStatus('');
-  const p = ls.get('bk:p:' + id, null);
+  let p = ls.get('bk:p:' + id, null);
+  if (NB){ try { const np = NB.getPos(id); if (np){ const [c, i] = np.split(',').map(Number); p = {c, i}; } } catch(e){} }
+  if (at) p = at;
   const c = p && p.c < book.chapters.length ? p.c : 0;
   loadChapter(c, {idx: p && p.c === c ? p.i : 0});
   mediaMeta();
@@ -889,6 +916,7 @@ async function handleFile(file){
   try {
     const buf = await file.arrayBuffer();
     const id = file.name + '|' + file.size;
+    if (NB) NB.pause();
     const book = await openBook(buf, id);
     try {
       await idb.put('files', {id, buf});
@@ -899,6 +927,40 @@ async function handleFile(file){
   }
 }
 $('file').onchange = e => handleFile(e.target.files[0]);
+
+/* ---------- native app events (Android) ---------- */
+let switching = false;
+if (NB) window.__nat = async ev => {
+  try {
+    if (ev.t === 'voices') return setNativeVoices(ev.list);
+    if (ev.t === 'toast') return toast(ev.m);
+    if (ev.t === 'sleepEnd'){ if (S.sleep.mode){ S.sleep = {mode: null, endAt: 0}; clearInterval(sleepTick); sleepTick = null; } updSleepLbl(); return toast('טיימר השינה הסתיים. לילה טוב.'); }
+    if (ev.t !== 'pos') return;
+    if (S.book && ev.book === S.bookId){
+      if (ev.chap !== S.chap){ loadChapter(ev.chap, {idx: ev.idx}); }
+      S.idx = Math.min(ev.idx, Math.max(0, S.chunks.length - 1));
+      S.playing = ev.playing;
+      mark(); ui(); mediaState();
+    } else if (ev.playing && !switching){
+      switching = true;
+      try { const f = await idb.get('files', ev.book); if (f){ await openBook(f.buf, ev.book, {c: ev.chap, i: ev.idx}); S.playing = true; ui(); } }
+      finally { switching = false; }
+    }
+  } catch(e){}
+};
+// make sure every book in the library is also known to the native player (so Android Auto can list it)
+async function syncNative(){
+  if (!NB) return;
+  try {
+    for (const m of await idb.all('meta')){
+      if (NB.hasBook(m.id)) continue;
+      const f = await idb.get('files', m.id); if (!f) continue;
+      sendToNative(await parseEpub(f.buf), m.id);
+      await new Promise(r => setTimeout(r, 300));
+    }
+  } catch(e){}
+}
+window.__back = () => { if ($('player').hidden) return false; $('backBtn').click(); return true; };
 const drop = $('drop');
 ['dragenter','dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
 ['dragleave','drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
@@ -909,8 +971,8 @@ $('backBtn').onclick = () => {
   $('player').hidden = true; $('home').hidden = false; document.body.classList.remove('in-player'); renderShelf();
 };
 window.addEventListener('pagehide', saveProgress);
-if (!synth) showStatus('הדפדפן הזה לא תומך בהקראה. כדאי לנסות Chrome, Edge או Safari.', true);
-renderShelf();
+if (!synth && !NB) showStatus('הדפדפן הזה לא תומך בהקראה. כדאי לנסות Chrome, Edge או Safari.', true);
+renderShelf(); setTimeout(syncNative, 1500);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
 </script>
