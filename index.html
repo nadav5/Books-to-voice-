@@ -108,7 +108,7 @@ h2{font-size:.85rem;margin:0 0 10px;color:var(--muted);font-weight:700;letter-sp
 .bar>*{width:100%;max-width:520px;margin-inline:auto}
 .prog{display:flex;flex-direction:column;gap:0}
 .seek{-webkit-appearance:none;appearance:none;width:100%;height:32px;background:transparent;margin:0;cursor:pointer;--p:0%}
-.seek::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(to right,var(--accent) var(--p),var(--line) var(--p))}
+.seek::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(to left,var(--accent) var(--p),var(--line) var(--p))}
 .seek::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:var(--accent);border:3px solid var(--surface);margin-top:-8px;box-shadow:0 1px 4px rgba(0,0,0,.35)}
 .seek::-moz-range-track{height:4px;border-radius:2px;background:var(--line)}
 .seek::-moz-range-progress{height:4px;border-radius:2px;background:var(--accent)}
@@ -116,6 +116,13 @@ h2{font-size:.85rem;margin:0 0 10px;color:var(--muted);font-weight:700;letter-sp
 .times{display:flex;justify-content:space-between;color:var(--muted);font-size:.8rem;font-variant-numeric:tabular-nums}
 .ctl{display:flex;justify-content:space-between;align-items:center;gap:4px;padding:2px 4px}
 .ctl .ib{width:52px;height:52px}
+#prevCh svg,#nextCh svg{transform:scaleX(-1)}
+#speedLbl{direction:ltr;unicode-bidi:isolate}
+.bookLeft{text-align:center;color:var(--muted);font-size:.82rem;padding-top:2px;font-variant-numeric:tabular-nums}
+.bookLeft b{color:var(--ink);font-weight:700}
+.resume{display:flex;flex-direction:column;gap:2px;text-align:start;width:100%;padding:16px 18px;border-radius:18px;background:var(--accent);color:var(--accent-ink);box-shadow:var(--shadow)}
+.resume small{opacity:.85;font-size:.85rem}
+.resume strong{font-family:var(--font-display);font-size:1.25rem}
 .ctl .play{width:72px;height:72px;background:var(--accent);color:var(--accent-ink);box-shadow:0 8px 20px color-mix(in srgb,var(--accent) 38%,transparent)}
 .ctl .play:hover{background:var(--accent)}
 .ctl .play svg{width:36px;height:36px}
@@ -174,6 +181,7 @@ body.in-player .install{display:none}
         <h1 style="margin-top:20px">מקריא ספרים</h1>
         <p class="lead">מעלים קובץ EPUB בלי הגנת DRM, והספר מוקרא בקול, מחולק לפרקים, עם טיימר שינה.</p>
       </header>
+      <button class="resume" id="resume" hidden></button>
       <label class="drop" id="drop">
         <input type="file" id="file" accept=".epub,application/epub+zip">
         <span class="ico"><svg class="s" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg></span>
@@ -199,10 +207,11 @@ body.in-player .install{display:none}
     <div id="reader"><div class="page" id="page"></div></div>
     <div class="bar">
       <div class="prog">
-        <input class="seek" type="range" id="seek" min="0" max="0" value="0" aria-label="מיקום בפרק" dir="ltr">
+        <input class="seek" type="range" id="seek" min="0" max="0" value="0" aria-label="מיקום בפרק">
         <div class="times"><span id="tChap"></span><span id="tLeft"></span></div>
+        <div class="bookLeft" id="tBook"></div>
       </div>
-      <div class="ctl" dir="ltr">
+      <div class="ctl">
         <button class="ib" id="prevCh" aria-label="לפרק הקודם"><svg class="i" viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg></button>
         <button class="ib" id="back15" aria-label="אחורה 15 שניות"><svg class="i" viewBox="0 0 24 24"><path d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z"/><text x="12" y="17" font-size="7" text-anchor="middle" fill="currentColor" font-weight="700" font-family="sans-serif">15</text></svg></button>
         <button class="ib play" id="play" aria-label="הפעלה"><svg class="i" viewBox="0 0 24 24" id="playIcon"><path d="M8 5v14l11-7z"/></svg></button>
@@ -233,6 +242,11 @@ body.in-player .install{display:none}
   </div>
 </div>
 
+<div class="sheet" id="speedSheet" role="dialog" aria-modal="true" aria-label="מהירות הקראה" hidden>
+  <header><h3>מהירות הקראה</h3><button class="ib" data-close aria-label="סגירה"><svg class="s" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+  <div class="body"><div class="opts rates" id="rateQuick"></div></div>
+</div>
+
 <div class="sheet" id="voiceSheet" role="dialog" aria-modal="true" aria-label="הגדרות" hidden>
   <header><h3>הגדרות</h3><button class="ib" data-close aria-label="סגירה"><svg class="s" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
   <div class="body">
@@ -247,9 +261,13 @@ body.in-player .install{display:none}
       <div class="opts rates" id="rateOpts"></div>
     </div>
     <div class="sec">
+      <h4>מסך</h4>
+      <button class="chip" id="keepBtn" aria-pressed="true">השארת המסך דלוק בזמן קריאה</button>
+    </div>
+    <div class="sec">
       <h4>מראה</h4>
       <div class="seg" id="themeOpts" role="group" aria-label="ערכת צבעים"></div>
-      <div class="step" dir="ltr" role="group" aria-label="גודל טקסט">
+      <div class="step" role="group" aria-label="גודל טקסט">
         <button class="chip" id="fsDown" aria-label="הקטנת הטקסט">א</button>
         <output id="fsVal" aria-live="polite"></output>
         <button class="chip" id="fsUp" aria-label="הגדלת הטקסט" style="font-size:1.3rem">א</button>
@@ -489,7 +507,7 @@ function buildChunks(ch){
 /* ---------- player state ---------- */
 const S = {
   book: null, bookId: null, chap: 0, chunks: [], idx: 0, playing: false,
-  rate: 1, voiceURI: '', spans: [], gen: 0,
+  rate: 1, voiceURI: '', spans: [], gen: 0, cc: [], total: 0,
   sleep: {mode: null, endAt: 0}
 };
 const settings = ls.get('bk:settings', {rate: 1, voiceURI: ''});
@@ -694,10 +712,26 @@ $('page').addEventListener('click', e => {
 
 function setProg(){ const m = +$('seek').max || 1; $('seek').style.setProperty('--p', (S.idx / m * 100) + '%'); }
 function mins(chars){ return Math.max(1, Math.round(chars / (CPS * S.rate) / 60)); }
+function dur(chars){
+  const m = mins(chars), h = Math.floor(m / 60);
+  return h ? h + ' שע׳' + (m % 60 ? ' ' + (m % 60) + ' דק׳' : '') : m + ' דק׳';
+}
+function leftBook(leftInChapter){
+  let r = leftInChapter;
+  for (let i = S.chap + 1; i < S.cc.length; i++) r += S.cc[i];
+  return r;
+}
 function updTimes(){
   if (!S.chunks.length){ $('tLeft').textContent = ''; $('tChap').textContent = ''; return; }
   let left = 0; for (let i = S.idx; i < S.chunks.length; i++) left += S.chunks[i].t.length;
-  $('tLeft').textContent = 'נותרו כ-' + mins(left) + ' דק׳ בפרק';
+  $('tLeft').textContent = 'נותרו ' + dur(left) + ' בפרק';
+  const book = leftBook(left);
+  $('tBook').innerHTML = '<b></b> · <span></span> · <span></span>';
+  const k = $('tBook').children;
+  k[0].textContent = 'נותרו ' + dur(book) + ' בספר';
+  k[1].textContent = Math.round((1 - book / (S.total || 1)) * 100) + '% הושלמו';
+  const end = new Date(Date.now() + book / (CPS * S.rate) * 1000);
+  k[2].textContent = 'יסתיים ב-' + String(end.getHours()).padStart(2, '0') + ':' + String(end.getMinutes()).padStart(2, '0');
   $('tChap').textContent = 'פרק ' + (S.chap + 1) + ' מתוך ' + S.book.chapters.length;
   $('seek').setAttribute('aria-valuetext', $('tLeft').textContent);
 }
@@ -715,7 +749,8 @@ function ui(){
 }
 function saveProgress(){
   if (!S.bookId) return;
-  ls.set('bk:p:' + S.bookId, {c: S.chap, i: S.idx, t: Date.now()});
+  let left = 0; for (let i = S.idx; i < S.chunks.length; i++) left += S.chunks[i].t.length;
+  ls.set('bk:p:' + S.bookId, {c: S.chap, i: S.idx, t: Date.now(), r: leftBook(left), n: S.total});
   if (NB) try { NB.savePos(S.bookId, S.chap, S.idx); } catch(e){}
 }
 
@@ -733,13 +768,15 @@ function setRate(r){
   if (S.playing) speakCurrent();
   ui(); fillRates();
 }
-$('speedBtn').onclick = () => { const i = RATES.findIndex(r => Math.abs(r - S.rate) < .01); setRate(RATES[(i + 1) % RATES.length]); };
+$('speedBtn').onclick = () => { fillRates(); openSheet('speedSheet'); };
 function fillRates(){
-  const box = $('rateOpts'); box.textContent = '';
-  RATES.forEach(r => {
-    const b = document.createElement('button'); b.className = 'chip' + (Math.abs(r - S.rate) < .01 ? ' on' : '');
-    b.textContent = r + '×'; b.dir = 'ltr'; b.onclick = () => setRate(r); box.appendChild(b);
-  });
+  for (const [id, quick] of [['rateOpts', false], ['rateQuick', true]]){
+    const box = $(id); box.textContent = '';
+    RATES.forEach(r => {
+      const b = document.createElement('button'); b.className = 'chip' + (Math.abs(r - S.rate) < .01 ? ' on' : '');
+      b.textContent = r + '×'; b.dir = 'ltr'; b.onclick = () => { setRate(r); if (quick) closeSheet(); }; box.appendChild(b);
+    });
+  }
 }
 $('voiceSel').onchange = e => {
   S.voiceURI = e.target.value; settings.voiceURI = S.voiceURI; ls.set('bk:settings', settings);
@@ -788,7 +825,7 @@ $('chaptersBtn').onclick = () => {
   openSheet('chSheet');
   const cur = ul.querySelector('[aria-current]'); if (cur) cur.scrollIntoView({block: 'center'});
 };
-$('voiceBtn').onclick = () => { fillRates(); fillVoiceSheet(); fillLook(); openSheet('voiceSheet'); };
+$('voiceBtn').onclick = () => { fillKeep(); fillRates(); fillVoiceSheet(); fillLook(); openSheet('voiceSheet'); };
 
 /* ---------- sleep timer ---------- */
 const SLEEP_OPTS = [[5,'5 דק׳'],[10,'10 דק׳'],[15,'15 דק׳'],[30,'30 דק׳'],[45,'45 דק׳'],[60,'שעה'],['chapter','עד סוף הפרק']];
@@ -840,6 +877,20 @@ try {
   }
 } catch(e){}
 
+/* ---------- keep the screen on while reading ---------- */
+let wakeSentinel = null;
+async function keepScreen(on){
+  const want = on && settings.keepOn !== false;
+  if (NB){ try { NB.keepScreen(want); } catch(e){} return; }
+  try {
+    if (want && 'wakeLock' in navigator){ if (!wakeSentinel) wakeSentinel = await navigator.wakeLock.request('screen'); }
+    else if (wakeSentinel){ await wakeSentinel.release(); wakeSentinel = null; }
+  } catch(e){ wakeSentinel = null; }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('player').hidden) { wakeSentinel = null; keepScreen(true); } });
+function fillKeep(){ const on = settings.keepOn !== false; $('keepBtn').classList.toggle('on', on); $('keepBtn').setAttribute('aria-pressed', on); }
+$('keepBtn').onclick = () => { settings.keepOn = settings.keepOn === false; ls.set('bk:settings', settings); fillKeep(); keepScreen(!$('player').hidden); };
+
 /* ---------- toast ---------- */
 let toastT;
 function toast(msg){
@@ -857,6 +908,20 @@ async function renderShelf(){
   try { list = await idb.all('meta'); } catch(e){}
   list.sort((a, b) => b.added - a.added);
   $('shelfWrap').hidden = !list.length;
+  const rs = $('resume');
+  const last = list.map(m => ({m, p: ls.get('bk:p:' + m.id, null)})).filter(x => x.p).sort((a, b) => b.p.t - a.p.t)[0];
+  rs.hidden = !last;
+  if (last){
+    rs.innerHTML = '<small></small><strong></strong><small></small>';
+    rs.children[0].textContent = 'להמשיך לשמוע';
+    rs.children[1].textContent = last.m.title;
+    rs.children[2].textContent = 'פרק ' + (last.p.c + 1) + (last.p.r != null && last.p.n ? ' · נותרו ' + dur(last.p.r) : '');
+    rs.onclick = async () => {
+      showStatus('פותח את הספר…');
+      try { if (NB) NB.pause(); const f = await idb.get('files', last.m.id); await openBook(f.buf, last.m.id); }
+      catch(e){ showStatus(e.message || 'לא הצלחתי לפתוח את הספר.', true); }
+    };
+  }
   const ul = $('shelf'); ul.textContent = '';
   list.forEach(m => {
     const li = document.createElement('li'); li.className = 'book';
@@ -866,9 +931,10 @@ async function renderShelf(){
     const cv = open.children[0], tx = open.children[1];
     cv.textContent = (m.title || '?').trim().charAt(0); cv.style.setProperty('--h', hue(m.title));
     tx.children[0].textContent = m.title;
-    tx.children[1].textContent = (m.author ? m.author + ' · ' : '') + m.chapters + ' פרקים' + (p ? ' · ממשיכים מפרק ' + (p.c + 1) : '');
+    tx.children[1].textContent = (m.author ? m.author + ' · ' : '') + m.chapters + ' פרקים' +
+      (p ? (p.r != null && p.n ? ' · ' + Math.round((1 - p.r / p.n) * 100) + '% · נותרו ' + dur(p.r) : ' · ממשיכים מפרק ' + (p.c + 1)) : '');
     tx.children[2].hidden = !p;
-    if (p) tx.children[2].firstChild.style.setProperty('--w', Math.min(100, Math.round((p.c + 1) / m.chapters * 100)) + '%');
+    if (p) tx.children[2].firstChild.style.setProperty('--w', Math.min(100, p.r != null && p.n ? Math.round((1 - p.r / p.n) * 100) : Math.round((p.c + 1) / m.chapters * 100)) + '%');
     open.onclick = async () => {
       showStatus('פותח את הספר…');
       try { if (NB) NB.pause(); const f = await idb.get('files', m.id); await openBook(f.buf, m.id); }
@@ -899,6 +965,8 @@ function sendToNative(book, id){
 async function openBook(buf, id, at){
   const book = await parseEpub(buf);
   S.book = book; S.bookId = id;
+  S.cc = book.chapters.map(c => c.paras.reduce((n, p) => n + p.t.length, 0)); S.total = S.cc.reduce((a, b) => a + b, 0);
+  keepScreen(true);
   sendToNative(book, id);
   $('home').hidden = true; $('player').hidden = false; document.body.classList.add('in-player'); showStatus('');
   let p = ls.get('bk:p:' + id, null);
@@ -967,7 +1035,7 @@ const drop = $('drop');
 drop.addEventListener('drop', e => handleFile(e.dataTransfer.files[0]));
 
 $('backBtn').onclick = () => {
-  pause(); clearSleep(); closeSheet();
+  pause(); clearSleep(); closeSheet(); keepScreen(false);
   $('player').hidden = true; $('home').hidden = false; document.body.classList.remove('in-player'); renderShelf();
 };
 window.addEventListener('pagehide', saveProgress);

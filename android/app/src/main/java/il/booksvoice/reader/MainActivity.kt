@@ -8,6 +8,8 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.view.View
+import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -31,6 +33,10 @@ class MainActivity : Activity() {
         @JavascriptInterface fun savePos(id: String, chap: Int, idx: Int) {
             Store.savePos(id, chap, idx)
             ReaderService.run(this@MainActivity) { it.externalPos(id, chap, idx) }
+        }
+        @JavascriptInterface fun keepScreen(on: Boolean) = runOnUiThread {
+            if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
         @JavascriptInterface fun voices(): String = ReaderService.voicesJson
         @JavascriptInterface fun play(id: String, chap: Int, idx: Int, rate: Double, voice: String) =
@@ -75,6 +81,7 @@ class MainActivity : Activity() {
             }
         }
         web.addJavascriptInterface(Bridge(), "NativeBridge")
+        window.decorView.layoutDirection = View.LAYOUT_DIRECTION_RTL
         setContentView(web)
         web.loadUrl("https://appassets.androidplatform.net/assets/index.html")
         try { startService(Intent(this, ReaderService::class.java)) } catch (e: Exception) {}
