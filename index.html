@@ -573,19 +573,44 @@ function speakCurrent(){
   };
   u.onerror = e => {
     if (my !== S.gen || e.error === 'canceled' || e.error === 'interrupted') return;
-    S.playing = false; ui(); toast('ההקראה נכשלה. נסה קול אחר.');
+    S.playing = false; keepAliveOff(); ui(); toast('ההקראה נכשלה. נסה קול אחר.');
   };
   window.__u = u; // keep a reference so the browser does not drop it mid-speech
   mark();
   synth.speak(u);
 }
+/* Silent looping audio: keeps the page registered as "media playing" so the OS
+   does not suspend it (and the speech) when the screen turns off. */
+let keepAlive = null;
+function silentWavUrl(){
+  const rate = 8000, n = rate, buf = new ArrayBuffer(44 + n), v = new DataView(buf);
+  const w = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true);
+  v.setUint32(28, rate, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true);
+  w(36, 'data'); v.setUint32(40, n, true);
+  new Uint8Array(buf, 44).fill(128);
+  return URL.createObjectURL(new Blob([buf], {type: 'audio/wav'}));
+}
+function keepAliveOn(){
+  try {
+    if (!keepAlive){ keepAlive = new Audio(silentWavUrl()); keepAlive.loop = true; keepAlive.volume = 0.01; }
+    const p = keepAlive.play(); if (p && p.catch) p.catch(() => {});
+  } catch(e){}
+}
+function keepAliveOff(){ try { if (keepAlive) keepAlive.pause(); } catch(e){} }
+document.addEventListener('visibilitychange', () => {
+  // if the system silenced the speech while the screen was off, pick up where we were
+  if (S.playing && synth && !synth.speaking) speakCurrent();
+  if (S.playing) keepAliveOn();
+});
 function play(){
   if (!S.chunks.length) return;
   if (!synth){ toast('הדפדפן הזה לא תומך בהקראה.'); return; }
-  S.playing = true; speakCurrent(); ui(); mediaState();
+  S.playing = true; keepAliveOn(); speakCurrent(); ui(); mediaState();
 }
 function pause(){
-  S.playing = false; S.gen++; if (synth) synth.cancel(); ui(); mediaState(); saveProgress();
+  S.playing = false; keepAliveOff(); S.gen++; if (synth) synth.cancel(); ui(); mediaState(); saveProgress();
 }
 function seekTo(i, resume){
   S.idx = Math.max(0, Math.min(S.chunks.length - 1, i));
@@ -603,13 +628,13 @@ function skipSeconds(sec){
 function chapterEnded(){
   if (S.sleep.mode === 'chapter'){
     clearSleep();
-    S.playing = false;
+    S.playing = false; keepAliveOff();
     loadChapter(Math.min(S.chap + 1, S.book.chapters.length - 1), {});
     toast('הפרק הסתיים. טיימר השינה כבה.');
     return;
   }
   if (S.chap + 1 < S.book.chapters.length) loadChapter(S.chap + 1, {play: true});
-  else { S.playing = false; S.idx = S.chunks.length - 1; ui(); toast('הספר הסתיים.'); }
+  else { S.playing = false; keepAliveOff(); S.idx = S.chunks.length - 1; ui(); toast('הספר הסתיים.'); }
 }
 
 /* ---------- chapters & rendering ---------- */
@@ -707,7 +732,7 @@ $('voiceSel').onchange = e => {
 };
 $('testVoice').onclick = () => {
   if (!synth) return;
-  S.playing = false; S.gen++; synth.cancel(); ui();
+  S.playing = false; keepAliveOff(); S.gen++; synth.cancel(); ui();
   const u = new SpeechSynthesisUtterance('שלום, כך נשמע הקול הזה כשהוא מקריא את הספר שלך.');
   const v = currentVoice(); if (v) u.voice = v; u.lang = v ? v.lang : 'he-IL'; u.rate = S.rate;
   window.__u = u; synth.speak(u);

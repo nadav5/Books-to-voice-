@@ -1,5 +1,5 @@
 // Caches the app shell so it opens offline. Fonts are cached as they are fetched.
-const CACHE = 'books-to-voice-v3';
+const CACHE = 'books-to-voice-v4';
 const SHELL = ['./', 'index.html', 'jszip.min.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
