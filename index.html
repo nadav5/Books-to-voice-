@@ -583,18 +583,19 @@ function speakCurrent(){
    does not suspend it (and the speech) when the screen turns off. */
 let keepAlive = null;
 function silentWavUrl(){
-  const rate = 8000, n = rate, buf = new ArrayBuffer(44 + n), v = new DataView(buf);
+  const rate = 8000, n = rate * 10, buf = new ArrayBuffer(44 + n), v = new DataView(buf);
   const w = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
   w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true);
   v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true);
   v.setUint32(28, rate, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true);
   w(36, 'data'); v.setUint32(40, n, true);
-  new Uint8Array(buf, 44).fill(128);
+  { const a = new Uint8Array(buf, 44); for (let i = 0; i < n; i++) a[i] = 128 + (i % 2); } // faint dither, not pure silence
   return URL.createObjectURL(new Blob([buf], {type: 'audio/wav'}));
 }
 function keepAliveOn(){
   try {
-    if (!keepAlive){ keepAlive = new Audio(silentWavUrl()); keepAlive.loop = true; keepAlive.volume = 0.01; }
+    if (!keepAlive){ keepAlive = new Audio(silentWavUrl()); keepAlive.loop = true; keepAlive.volume = 0.05;
+      keepAlive.addEventListener('pause', () => { if (S.playing) setTimeout(keepAliveOn, 300); }); }
     const p = keepAlive.play(); if (p && p.catch) p.catch(() => {});
   } catch(e){}
 }
@@ -607,7 +608,7 @@ document.addEventListener('visibilitychange', () => {
 function play(){
   if (!S.chunks.length) return;
   if (!synth){ toast('הדפדפן הזה לא תומך בהקראה.'); return; }
-  S.playing = true; keepAliveOn(); speakCurrent(); ui(); mediaState();
+  S.playing = true; keepAliveOn(); speakCurrent(); ui(); mediaMeta(); mediaState();
 }
 function pause(){
   S.playing = false; keepAliveOff(); S.gen++; if (synth) synth.cancel(); ui(); mediaState(); saveProgress();
@@ -809,7 +810,7 @@ $('sleepBtn').onclick = () => {
 
 /* ---------- media session (lock-screen controls where supported) ---------- */
 function mediaMeta(){
-  try { if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({title: S.book.chapters[S.chap].title, artist: S.book.author, album: S.book.title}); } catch(e){}
+  try { if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({title: S.book.chapters[S.chap].title, artist: S.book.author, album: S.book.title, artwork: [{src: 'icon-512.png', sizes: '512x512', type: 'image/png'}]}); } catch(e){}
 }
 function mediaState(){ try { if ('mediaSession' in navigator) navigator.mediaSession.playbackState = S.playing ? 'playing' : 'paused'; } catch(e){} }
 try {
