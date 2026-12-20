@@ -1,6 +1,9 @@
 package il.booksvoice.reader
 
+import android.content.ContentValues
 import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -13,13 +16,34 @@ class Meta(val id: String, val title: String, val author: String, val titles: Li
 /** Books sent over by the web UI, kept as files so the player works without the UI (Android Auto). */
 object Store {
     private lateinit var dir: File
-    private lateinit var prefs: android.content.SharedPreferences
+    private lateinit var prefs: android.content.SharedPreferences // legacy, migrated into the database
+    private lateinit var db: SQLiteDatabase
+
+    private class Helper(ctx: Context) : SQLiteOpenHelper(ctx, "progress.db", null, 1) {
+        override fun onCreate(d: SQLiteDatabase) {
+            d.execSQL("CREATE TABLE pos(id TEXT PRIMARY KEY, title TEXT, chap INTEGER, idx INTEGER, updated INTEGER)")
+        }
+        override fun onUpgrade(d: SQLiteDatabase, o: Int, n: Int) {}
+    }
 
     @Synchronized
     fun init(ctx: Context) {
         if (::dir.isInitialized) return
         dir = File(ctx.applicationContext.filesDir, "books").also { it.mkdirs() }
         prefs = ctx.applicationContext.getSharedPreferences("pos", Context.MODE_PRIVATE)
+        db = Helper(ctx.applicationContext).writableDatabase
+        migrate()
+    }
+
+    private fun migrate() {
+        for (m in list()) {
+            val old = prefs.getString(key(m.id), null) ?: continue
+            if (has(m.id) && getPos(m.id).isEmpty()) {
+                val p = old.split(",").mapNotNull { it.toIntOrNull() }
+                if (p.size == 2) savePos(m.id, p[0], p[1])
+            }
+            prefs.edit().remove(key(m.id)).apply()
+        }
     }
 
     private fun key(id: String): String =
@@ -43,8 +67,7 @@ object Store {
     fun delete(id: String) {
         File(dir, key(id) + ".book").delete()
         File(dir, key(id) + ".meta").delete()
-        prefs.edit().remove(key(id)).apply()
-        if (prefs.getString("last", null) == id) prefs.edit().remove("last").apply()
+        db.delete("pos", "id=?", arrayOf(id))
     }
 
     fun list(): List<Meta> =
@@ -66,10 +89,23 @@ object Store {
         })
     } catch (e: Exception) { null }
 
+    @Synchronized
     fun savePos(id: String, chap: Int, idx: Int) {
-        prefs.edit().putString(key(id), "$chap,$idx").putString("last", id).apply()
+        val v = ContentValues().apply {
+            put("id", id); put("chap", chap); put("idx", idx); put("updated", System.currentTimeMillis())
+        }
+        db.insertWithOnConflict("pos", null, v, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
-    fun getPos(id: String): String = prefs.getString(key(id), "") ?: ""
-    fun last(): String? = prefs.getString("last", null)
+    @Synchronized
+    fun getPos(id: String): String =
+        db.rawQuery("SELECT chap, idx FROM pos WHERE id=?", arrayOf(id)).use {
+            if (it.moveToFirst()) "${it.getInt(0)},${it.getInt(1)}" else ""
+        }
+
+    @Synchronized
+    fun last(): String? =
+        db.rawQuery("SELECT id FROM pos ORDER BY updated DESC LIMIT 1", null).use {
+            if (it.moveToFirst()) it.getString(0) else null
+        }
 }
