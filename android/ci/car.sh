@@ -15,5 +15,5 @@ open; shot car-1-home 800x; dump
 tap "פרקים"; shot car-2-chapters 800x
 tap "מקומות"; shot car-3-places 800x
 tap "ספרים"; shot car-4-books 800x
-tap "המשך"; tap "מבוא לניצחון" 8; shot car-5-playing 800x; dump; state
+tap "המשך"; tap "מבוא לניצחון" 8; sleep 6; shot car-5-playing 800x; dump; state; sleep 5; shot car-6-playing 800x
 adb shell pidof $PKG; adb logcat -d -s AndroidRuntime Reader | tail -40

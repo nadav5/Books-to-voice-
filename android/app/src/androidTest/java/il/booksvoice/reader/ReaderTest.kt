@@ -79,7 +79,8 @@ class ReaderTest {
         assertEquals(listOf("המשך", "פרקים", "מקומות", "ספרים"), tabs.map { it.description.title })
         for (t in tabs) {
             assertTrue(t.isBrowsable); assertNotNull(t.description.iconUri)
-            ctx.contentResolver.openAssetFileDescriptor(t.description.iconUri!!, "r")!!.close()
+            val p = t.description.iconUri!!.pathSegments
+            assertNotNull("no icon", ctx.getDrawable(ctx.resources.getIdentifier(p[1], p[0], ctx.packageName)))
             assertTrue("empty tab ${t.description.title}", children(t.mediaId!!).isNotEmpty())
         }
         val chapters = children("t:chapters")

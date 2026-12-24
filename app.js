@@ -131,7 +131,7 @@ function setNativeVoices(list){
   const order = {}; // the engines name their voices in code, so number the speakers instead
   voices = (list || []).filter(v => !/-language$/i.test(v.name)).map(v => {
     const o = order[v.engine] = order[v.engine] || []; let n = o.indexOf(speaker(v.name)); if (n < 0) n = o.push(speaker(v.name)) - 1;
-    return {...v, label: 'קול ' + (n + 1), sub: !v.installed ? 'צריך להתקין' : v.network ? 'דורש אינטרנט, הטקסט נשלח ליצרן הקול' : 'עובד בלי אינטרנט'};
+    return {...v, label: 'קול ' + (n + 1) + (v.network ? ' · מקוון' : ''), sub: !v.installed ? 'צריך להתקין' : v.network ? 'דורש אינטרנט, הטקסט נשלח ליצרן הקול' : 'עובד בלי אינטרנט'};
   });
   const ok = voices.filter(v => v.installed);
   const best = ok.sort((a, b) => b.quality - a.quality || a.network - b.network)[0];

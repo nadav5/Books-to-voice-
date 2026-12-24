@@ -12,7 +12,9 @@ import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.media.AudioFocusRequest
+import android.media.AudioFormat
 import android.media.AudioManager
+import android.media.AudioTrack
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -558,7 +560,7 @@ class ReaderService : MediaBrowserServiceCompat(), Speech.Listener {
         if (b.chapters[chap].chunks.isEmpty()) { chapterEnded(); return }
         if (!requestFocus()) { emitToast("אי אפשר להקריא בזמן שיחה."); wantPlay = false; publish(true); return }
         acquireWake()
-        if (!playing) playedSince = SystemClock.elapsedRealtime()
+        if (!playing) { playedSince = SystemClock.elapsedRealtime(); claimButtons() }
         playing = true; wantPlay = false; resumeOnFocus = false
         gen++
         t.stop()
@@ -699,6 +701,23 @@ class ReaderService : MediaBrowserServiceCompat(), Speech.Listener {
             am.requestAudioFocus(focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
         }
         return r == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+    }
+
+    /**
+     * Android sends headphone buttons to the app that played sound last. The speech engine is another app, so without
+     * a moment of (silent) sound of our own the button would go to whatever music player was used before.
+     */
+    private fun claimButtons() {
+        try {
+            val n = 8000 / 5
+            val t = AudioTrack.Builder().setAudioAttributes(SystemSpeech.speechAttributes())
+                .setAudioFormat(AudioFormat.Builder().setSampleRate(8000).setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+                .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(n * 2).build()
+            t.write(ShortArray(n), 0, n)
+            t.play()
+            handler.postDelayed({ try { t.release() } catch (e: Exception) {} }, 1500)
+        } catch (e: Exception) { android.util.Log.w("Reader", "silent sound failed", e) }
     }
 
     private fun abandonFocus() {

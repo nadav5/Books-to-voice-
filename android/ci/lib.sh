@@ -5,6 +5,7 @@ TEST=apk/app-debug-androidTest.apk
 # Switches the whole system to Hebrew, which restarts it, and waits until it can be used again.
 ready() {
   adb root; sleep 3; adb wait-for-device
+  for u in 0 $(adb shell am get-current-user | tr -d '\r'); do adb shell settings --user $u put system system_locales he-IL; done
   adb shell setprop persist.sys.locale he-IL; adb shell stop; sleep 2; adb shell setprop sys.boot_completed 0; adb shell start; sleep 15
   for i in $(seq 1 60); do
     [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && adb shell pm path android 2>/dev/null | grep -q package: && adb shell am get-current-user >/dev/null 2>&1 && break

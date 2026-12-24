@@ -50,7 +50,7 @@ class PhoneTest {
         Store.init(ctx); Store.voice = Kit.VOICE
         ctx.startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         Kit.until("the library opens", 40_000) { shown("emptyAdd") || shown("addBtn") }
-        Thread.sleep(1000); Kit.shot("phone-1-empty")
+        Thread.sleep(4000); Kit.shot("phone-1-empty")
         Kit.log("WEBVIEW " + js("return navigator.userAgent.match(/Chrome.[0-9]+/)[0]+' '+innerWidth+'x'+innerHeight+' oklch='+CSS.supports('color','oklch(0 0 0)')+' hl='+!!window.Highlight"))
 
         // a book opened from the phone's files
@@ -59,7 +59,7 @@ class PhoneTest {
         val id = Store.list().first { it.title == "מבוא לניצחון" }.id
         assertEquals(8, Store.load(id)!!.chapters.size); assertTrue("cover or hue", Store.has(id))
         click("#voiceBtn"); Kit.until("voices found", 30_000) { js("return document.querySelectorAll('#voiceList .v').length").toInt() >= 3 }
-        Kit.log("VOICES " + Store.voices); Thread.sleep(600); Kit.shot("phone-2-settings")
+        Kit.log("VOICES " + Store.voices); Thread.sleep(3000); Kit.shot("phone-2-settings")
         js("[...document.querySelectorAll('#voiceList .eng')].find(e=>e.textContent==='Test voice').nextSibling.querySelector('.go').click()"); Thread.sleep(500)
         assertEquals("the voice that was picked", Kit.VOICE, Store.voice); click("#voiceSheet [data-close]")
 
@@ -81,6 +81,7 @@ class PhoneTest {
         Kit.shell("input keyevent HOME"); Thread.sleep(2500)
         val p = at(); Thread.sleep(6000); assertTrue("goes on in the background", at() > p + 30)
         Kit.shell("cmd statusbar expand-notifications"); Thread.sleep(2500); Kit.shot("phone-6-notification"); Kit.shell("cmd statusbar collapse")
+        Kit.log("BUTTONS " + Kit.shell("dumpsys media_session").lines().filter { it.contains("edia button session") || it.contains("ast MediaButtonReceiver") }.joinToString("|"))
         Kit.shell("input keyevent 85"); Kit.until("headphone button pauses") { ReaderService.stateJson.contains("\"playing\":false") }
         Kit.shell("input keyevent 85"); Kit.until("and continues") { ReaderService.stateJson.contains("\"playing\":true") }
 
