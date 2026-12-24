@@ -62,7 +62,7 @@ const open = async (browser, url, init, ctx = {}) => {
   const c = await browser.newContext({viewport: {width: 390, height: 780}, hasTouch: true, isMobile: true, ...ctx}), page = await c.newPage();
   page.errors = []; page.on('pageerror', e => page.errors.push(e.message)); page.setDefaultTimeout(8000);
   if (init) await page.addInitScript(init);
-  await page.goto(url); return page;
+  await page.goto(url); await page.waitForSelector('#home:not(.wait)', {state: 'attached'}); return page;
 };
 const add = async (page, buffer, name = 't.epub') => page.setInputFiles('#file', {name, mimeType: 'application/epub+zip', buffer});
 module.exports = {chromium, JSZip, root, serve, epub, BRIDGE, SYNTH, check, open, add, result: () => failed};
