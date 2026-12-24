@@ -2,14 +2,22 @@ name: Android APK
 
 on:
   push:
-    branches: [main, claude/gracious-franklin-0mubv3, claude/eager-brown-df8tql]
-    paths: ['android/**', 'index.html', 'jszip.min.js', '.github/workflows/android.yml']
+    branches: [main, claude/fervent-fermat-0kafg1]
+    paths: ['android/**', 'index.html', 'app.css', 'app.js', 'epub.js', 'fonts/**', 'jszip.min.js', 'tests/**', '.github/workflows/android.yml']
   workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
+  screen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm i --no-save playwright && npx playwright install --with-deps chromium
+      - run: node tests/split.test.js
+      - run: node tests/ui.test.js
+
   build:
     runs-on: ubuntu-latest
     steps:
@@ -23,39 +31,62 @@ jobs:
           $SDKM "platforms;android-34" "build-tools;34.0.0"
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.9' }
-      - name: Build debug APK
-        run: gradle -p android assembleDebug --no-daemon --stacktrace
+      - name: Build the app and its tests
+        run: gradle -p android assembleDebug assembleDebugAndroidTest --no-daemon --stacktrace
+      - run: mkdir apk && cp android/app/build/outputs/apk/debug/app-debug.apk android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk apk/
       - uses: actions/upload-artifact@v4
-        with:
-          name: books-to-voice-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+        with: { name: books-to-voice-apk, path: apk }
+
+  emulator:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: phone, api: 34, target: google_apis, profile: pixel_6, script: sh android/ci/phone.sh evening }
+          - { name: android-auto, api: 34, target: google_apis, profile: pixel_6, script: sh android/ci/phone.sh car }
+          - { name: car, api: 33, target: android-automotive, profile: automotive_1024p_landscape, script: sh android/ci/car.sh }
+    name: emulator (${{ matrix.name }})
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: books-to-voice-apk, path: apk }
+      - run: sudo apt-get update -q && sudo apt-get install -yq imagemagick
       - name: Enable hardware acceleration for the emulator
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Test on an emulator (upgrade keeps the position, then the car controls)
-        uses: reactivecircus/android-emulator-runner@v2
+      - uses: reactivecircus/android-emulator-runner@v2
         env: { GH_TOKEN: '${{ github.token }}' }
         with:
-          api-level: 34
+          api-level: ${{ matrix.api }}
           arch: x86_64
-          target: google_apis
-          script: |
-            sh android/ci/upgrade-test.sh
-            gradle -p android connectedDebugAndroidTest --no-daemon --stacktrace || { adb logcat -d -s ReaderTest TestRunner AndroidRuntime; exit 1; }
-            adb logcat -d -s ReaderTest
+          target: ${{ matrix.target }}
+          profile: ${{ matrix.profile }}
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -change-locale he-IL
+          script: ${{ matrix.script }}
+
+  publish:
+    needs: [screen, emulator]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: books-to-voice-apk, path: apk }
       - name: Publish as a release (easy download from the phone)
         if: github.ref == 'refs/heads/main'
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk books-to-voice.apk
+          cp apk/app-debug.apk books-to-voice.apk
           gh release delete android-latest --yes --cleanup-tag || true
           gh release create android-latest books-to-voice.apk --title "Android app (latest)" --notes "Install books-to-voice.apk on your phone." --target "$GITHUB_SHA"
       - name: Publish a preview to try before releasing (the released app is left as is)
-        if: github.ref == 'refs/heads/claude/eager-brown-df8tql'
+        if: github.ref != 'refs/heads/main'
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk books-to-voice-preview.apk
+          cp apk/app-debug.apk books-to-voice-preview.apk
           gh release delete android-preview --yes --cleanup-tag || true
           gh release create android-preview books-to-voice-preview.apk --prerelease --title "Android app (preview)" --notes "Preview build. Install over the existing app, do not uninstall it." --target "$GITHUB_SHA"

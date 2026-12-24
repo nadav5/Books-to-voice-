@@ -1,0 +1,11 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Only in the test package: a speech engine with a Hebrew voice, so the tests do not depend on what the emulator has. -->
+    <application>
+        <service android:name="il.booksvoice.reader.FakeTts" android:exported="true" android:process=":tts" android:label="Test voice">
+            <intent-filter>
+                <action android:name="android.intent.action.TTS_SERVICE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>

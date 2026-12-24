@@ -2,7 +2,7 @@
 # Installs the released app, saves a position, installs the new build over it and checks nothing moved.
 set -e
 PKG=il.booksvoice.reader
-NEW=android/app/build/outputs/apk/debug/app-debug.apk
+NEW=apk/app-debug.apk
 gh release download android-latest -p books-to-voice.apk -O /tmp/old.apk --clobber
 adb install /tmp/old.apk
 start() { adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 8; }

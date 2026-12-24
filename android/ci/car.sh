@@ -1,0 +1,18 @@
+#!/bin/sh
+# A real car screen (Android Automotive): the system's own media app shows and controls our player.
+. android/ci/lib.sh
+adb install -g $APK && adb install -g $TEST || exit 1
+U=$(adb shell am get-current-user | tr -d '\r'); echo "user $U"
+adb shell settings --user $U put secure tts_default_synth $PKG.test
+run_tests --user $U -e class $PKG.CarSeed || exit 1
+adb logcat -c
+dump() { adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb shell cat /sdcard/u.xml > ui.xml; python3 android/ci/ui.py list; }
+tap() { dump >/dev/null; xy=$(python3 android/ci/ui.py find "$1"); echo "tap $1 -> $xy"; [ -n "$xy" ] && adb shell input tap $xy; sleep "${2:-3}"; }
+open() { adb shell am start --user $U -a android.car.intent.action.MEDIA_TEMPLATE -e android.car.intent.extra.MEDIA_COMPONENT $PKG/$PKG.ReaderService; sleep 8; }
+state() { adb shell dumpsys media_session | grep -A14 BooksToVoice | grep -E 'state=|description=' ; }
+open; shot car-1-home 800x; dump
+tap "פרקים"; shot car-2-chapters 800x
+tap "מקומות"; shot car-3-places 800x
+tap "ספרים"; shot car-4-books 800x
+tap "המשך"; tap "מבוא לניצחון" 8; shot car-5-playing 800x; dump; state
+adb shell pidof $PKG; adb logcat -d -s AndroidRuntime Reader | tail -40
