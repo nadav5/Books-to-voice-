@@ -1070,6 +1070,7 @@ async function openBook(buf, id, at){
   if (at) p = at;
   const c = p && p.c < book.chapters.length ? p.c : 0;
   loadChapter(c, {idx: p && p.c === c ? p.i : 0, commit: false});
+  saveProgress(); // web only: lists a newly opened book under "continue listening"
   mediaMeta();
   return book;
 }
