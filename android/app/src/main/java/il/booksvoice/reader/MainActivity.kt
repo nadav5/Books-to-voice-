@@ -30,6 +30,7 @@ class MainActivity : Activity() {
         @JavascriptInterface fun saveBook(id: String, json: String) { try { Store.save(id, json) } catch (e: Exception) {} }
         @JavascriptInterface fun deleteBook(id: String) { Store.delete(id) }
         @JavascriptInterface fun getPos(id: String): String = Store.getPos(id)
+        @JavascriptInterface fun info(id: String): String = Store.info(id)
         @JavascriptInterface fun savePos(id: String, chap: Int, idx: Int) {
             Store.savePos(id, chap, idx)
             ReaderService.run(this@MainActivity) { it.externalPos(id, chap, idx) }
@@ -92,7 +93,9 @@ class MainActivity : Activity() {
         ReaderService.sink = { json ->
             runOnUiThread { web.evaluateJavascript("window.__nat&&window.__nat($json)", null) }
         }
-        ReaderService.run(this) { it.emitState() } // catch the UI up with whatever is playing
+        // The car may have moved on while we were away: re-read the saved position, then follow playback.
+        web.evaluateJavascript("window.__resume&&window.__resume()", null)
+        ReaderService.run(this) { it.emitState() }
     }
 
     override fun onStop() {

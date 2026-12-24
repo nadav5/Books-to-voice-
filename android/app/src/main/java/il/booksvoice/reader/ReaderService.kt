@@ -69,6 +69,8 @@ class ReaderService : MediaBrowserServiceCompat() {
     private var book: Book? = null
     private var chap = 0
     private var idx = 0
+    private var off = 0 // characters of chunk idx already spoken
+    private var offSaved = 0L
     private var playing = false
     private var rate = 1f
     private var voiceName = ""
@@ -97,6 +99,7 @@ class ReaderService : MediaBrowserServiceCompat() {
     override fun onCreate() {
         super.onCreate()
         Store.init(this)
+        rate = Store.rate; voiceName = Store.voice // so a start from the car sounds like the last one
         instance = this
         val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         if (android.os.Build.VERSION.SDK_INT >= 26)
@@ -112,6 +115,7 @@ class ReaderService : MediaBrowserServiceCompat() {
                 override fun onSkipToPrevious() { skipChapter(-1) }
                 override fun onFastForward() { skipSeconds(15) }
                 override fun onRewind() { skipSeconds(-15) }
+                override fun onSeekTo(pos: Long) { seekToMs(pos) }
                 override fun onPlayFromMediaId(mediaId: String?, extras: Bundle?) { playFromMediaId(mediaId) }
                 override fun onPlayFromSearch(query: String?, extras: Bundle?) {
                     val q = (query ?: "").trim()
@@ -122,6 +126,7 @@ class ReaderService : MediaBrowserServiceCompat() {
                     if (book != null) startSpeaking()
                 }
             })
+            setSessionActivity(openAppIntent())
             isActive = true
         }
         sessionToken = session.sessionToken
@@ -201,7 +206,9 @@ class ReaderService : MediaBrowserServiceCompat() {
                 if (cut < 0) return
                 val bid = rest.substring(0, cut)
                 val c = rest.substring(cut + 1).toIntOrNull() ?: 0
-                openBook(bid, c, 0)
+                // Picking the chapter you are already in continues it rather than starting it over.
+                if (Store.getPos(bid).substringBefore(',') == c.toString()) openBook(bid, null, null)
+                else openBook(bid, c, 0)
             }
             else -> return
         }
@@ -222,8 +229,15 @@ class ReaderService : MediaBrowserServiceCompat() {
             chap = p.getOrElse(0) { 0 }; idx = p.getOrElse(1) { 0 }
         }
         clamp()
-        Store.savePos(b.id, chap, idx)
+        off = Store.getOff(b.id, chap, idx)
+        save()
     }
+
+    private fun save() { book?.let { Store.savePos(it.id, chap, idx, off) } }
+
+    private fun openAppIntent(): PendingIntent = PendingIntent.getActivity(
+        this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+    )
 
     private fun resumeLast() { Store.last()?.let { openBook(it, null, null) } }
 
@@ -235,13 +249,14 @@ class ReaderService : MediaBrowserServiceCompat() {
 
     fun playAt(id: String, c: Int, i: Int, r: Float, voice: String) {
         rate = r; voiceName = voice
+        Store.rate = r; Store.voice = voice
         openBook(id, c, i)
         if (book != null) startSpeaking()
     }
 
     /** The UI saved a new position while we are idle: keep our copy in step. */
     fun externalPos(id: String, c: Int, i: Int) {
-        if (!playing && book?.id == id) { chap = c; idx = i; clamp() }
+        if (!playing && book?.id == id) { chap = c; idx = i; off = 0; clamp(); updateSession() }
     }
 
     fun setSleep(mode: String, minutes: Int) {
@@ -263,6 +278,7 @@ class ReaderService : MediaBrowserServiceCompat() {
         val b = book ?: return
         val n = chap + d
         if (d < 0 && idx > 8) { idx = 0 } else if (n in b.chapters.indices) { chap = n; idx = 0 } else return
+        off = 0
         afterJump()
     }
 
@@ -273,12 +289,23 @@ class ReaderService : MediaBrowserServiceCompat() {
         var i = idx; var acc = 0
         if (sec > 0) { while (i < chunks.size - 1 && acc < target) { acc += chunks[i].length; i++ } }
         else { while (i > 0 && acc < target) { i--; acc += chunks[i].length } }
-        idx = i
+        idx = i; off = 0
+        afterJump()
+    }
+
+    /** Length of a chunk as shown on the car's progress bar, which counts in estimated speech time. */
+    private fun msOf(chars: Int): Long = (chars * 1000L / (CPS * rate)).toLong()
+
+    private fun seekToMs(ms: Long) {
+        val chunks = book?.chapters?.getOrNull(chap)?.chunks ?: return
+        var i = 0; var acc = 0
+        while (i < chunks.size - 1 && msOf(acc + chunks[i].length) <= ms) { acc += chunks[i].length; i++ }
+        idx = i; off = 0
         afterJump()
     }
 
     private fun afterJump() {
-        book?.let { Store.savePos(it.id, chap, idx) }
+        save()
         if (playing) startSpeaking() else publish(true)
     }
 
@@ -311,7 +338,8 @@ class ReaderService : MediaBrowserServiceCompat() {
         val target = minOf(idx + 2, chunks.size - 1)
         while (queued < target) {
             queued++
-            t.speak(chunks[queued], TextToSpeech.QUEUE_ADD, null, "$gen:$queued:$chap")
+            val base = if (queued == idx) resumeAt(chunks[queued], off) else 0
+            t.speak(chunks[queued].substring(base), TextToSpeech.QUEUE_ADD, null, "$gen:$queued:$chap:$base")
         }
     }
 
@@ -323,7 +351,7 @@ class ReaderService : MediaBrowserServiceCompat() {
         tts?.stop()
         if (!keepFocus) abandonFocus()
         releaseWake()
-        book?.let { Store.savePos(it.id, chap, idx) }
+        save()
         if (was || book != null) publish(true)
     }
 
@@ -333,10 +361,11 @@ class ReaderService : MediaBrowserServiceCompat() {
             sleepMode = ""
             emit(JSONObject().put("t", "sleepEnd"))
             if (chap + 1 < b.chapters.size) { chap++ }
-            idx = 0
+            idx = 0; off = 0
             pausePlayback()
             return
         }
+        off = 0
         if (chap + 1 < b.chapters.size) { chap++; idx = 0; startSpeaking() }
         else {
             idx = maxOf(0, b.chapters[chap].chunks.size - 1)
@@ -348,20 +377,34 @@ class ReaderService : MediaBrowserServiceCompat() {
     private val progress = object : UtteranceProgressListener() {
         override fun onStart(utteranceId: String?) {
             val p = (utteranceId ?: return).split(":")
-            if (p.size != 3) return
+            if (p.size != 4) return
             val g = p[0].toIntOrNull() ?: return
             val i = p[1].toIntOrNull() ?: return
             handler.post {
                 if (g != gen || !playing) return@post
-                idx = i
-                book?.let { Store.savePos(it.id, chap, idx) }
+                if (i != idx) { idx = i; off = 0 }
+                save()
                 fill()
                 publish(false)
             }
         }
+        /** The engine reports the word it is about to say (not every engine does). */
+        override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int) {
+            val p = (utteranceId ?: return).split(":")
+            if (p.size != 4) return
+            val g = p[0].toIntOrNull() ?: return
+            val i = p[1].toIntOrNull() ?: return
+            val base = p[3].toIntOrNull() ?: return
+            handler.post {
+                if (g != gen || !playing || i != idx) return@post
+                off = base + start
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (now - offSaved >= 1000) { offSaved = now; save() }
+            }
+        }
         override fun onDone(utteranceId: String?) {
             val p = (utteranceId ?: return).split(":")
-            if (p.size != 3) return
+            if (p.size != 4) return
             val g = p[0].toIntOrNull() ?: return
             val i = p[1].toIntOrNull() ?: return
             handler.post {
@@ -439,17 +482,20 @@ class ReaderService : MediaBrowserServiceCompat() {
 
     private fun updateSession() {
         val b = book
-        val chunks = b?.chapters?.getOrNull(chap)?.chunks?.size ?: 0
+        val chunks = b?.chapters?.getOrNull(chap)?.chunks ?: emptyList()
+        val before = chunks.take(idx).sumOf { it.length }
+        val total = chunks.sumOf { it.length }
         val actions = PlaybackStateCompat.ACTION_PLAY or PlaybackStateCompat.ACTION_PAUSE or
             PlaybackStateCompat.ACTION_PLAY_PAUSE or PlaybackStateCompat.ACTION_STOP or
             PlaybackStateCompat.ACTION_SKIP_TO_NEXT or PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or
             PlaybackStateCompat.ACTION_FAST_FORWARD or PlaybackStateCompat.ACTION_REWIND or
+            PlaybackStateCompat.ACTION_SEEK_TO or
             PlaybackStateCompat.ACTION_PLAY_FROM_MEDIA_ID or PlaybackStateCompat.ACTION_PLAY_FROM_SEARCH
         val st = if (playing) PlaybackStateCompat.STATE_PLAYING
         else if (b != null) PlaybackStateCompat.STATE_PAUSED else PlaybackStateCompat.STATE_NONE
         session.setPlaybackState(
             PlaybackStateCompat.Builder().setActions(actions)
-                .setState(st, idx * 1000L, 0f).build()
+                .setState(st, msOf(before + off), if (playing) 1f else 0f).build()
         )
         if (b != null) {
             session.setMetadata(
@@ -457,7 +503,7 @@ class ReaderService : MediaBrowserServiceCompat() {
                     .putString(MediaMetadataCompat.METADATA_KEY_TITLE, b.chapters[chap].title.ifBlank { "פרק ${chap + 1}" })
                     .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, b.author)
                     .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, b.title)
-                    .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, chunks * 1000L)
+                    .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, msOf(total))
                     .putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, art)
                     .build()
             )
@@ -466,16 +512,13 @@ class ReaderService : MediaBrowserServiceCompat() {
 
     private fun buildNotification(): Notification {
         val b = book
-        val open = PendingIntent.getActivity(
-            this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
         fun act(icon: Int, label: String, a: Long) =
             NotificationCompat.Action(icon, label, MediaButtonReceiver.buildMediaButtonPendingIntent(this, a))
         val n = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat)
             .setContentTitle(b?.chapters?.getOrNull(chap)?.title?.ifBlank { null } ?: b?.title ?: "מקריא ספרים")
             .setContentText(b?.title ?: "")
-            .setContentIntent(open)
+            .setContentIntent(openAppIntent())
             .setLargeIcon(art)
             .setOnlyAlertOnce(true)
             .setOngoing(playing)
@@ -510,4 +553,11 @@ class ReaderService : MediaBrowserServiceCompat() {
 
     private fun emit(o: JSONObject) { sink?.invoke(o.toString()) }
     private fun emitToast(m: String) = emit(JSONObject().put("t", "toast").put("m", m))
+}
+
+/** Where to restart inside a chunk: a few words before the last one heard, on a word boundary. */
+fun resumeAt(text: String, off: Int): Int {
+    if (off <= 0 || off >= text.length) return 0
+    val space = text.lastIndexOf(' ', (off - 20).coerceAtLeast(0))
+    return if (space < 0) 0 else space + 1
 }

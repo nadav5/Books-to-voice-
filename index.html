@@ -113,6 +113,14 @@ h2{font-size:.85rem;margin:0 0 10px;color:var(--muted);font-weight:700;letter-sp
 .seek::-moz-range-track{height:4px;border-radius:2px;background:var(--line)}
 .seek::-moz-range-progress{height:4px;border-radius:2px;background:var(--accent)}
 .seek::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:var(--accent);border:3px solid var(--surface)}
+.seek.book{height:40px;touch-action:none}
+.seek.book::-webkit-slider-runnable-track{height:10px;border-radius:5px}
+.seek.book::-webkit-slider-thumb{width:28px;height:28px;margin-top:-9px}
+.seek.book::-moz-range-track{height:10px;border-radius:5px}
+.seek.book::-moz-range-thumb{width:22px;height:22px}
+.scrubTip{text-align:center;font-weight:700;font-size:.95rem;background:var(--accent-soft);border-radius:12px;padding:8px 10px}
+.undo{align-self:center;background:var(--chip);border-radius:999px;padding:8px 18px;font-weight:700;font-size:.85rem;min-height:40px}
+.bar>.undo{width:auto}
 .times{display:flex;justify-content:space-between;color:var(--muted);font-size:.8rem;font-variant-numeric:tabular-nums}
 .ctl{display:flex;justify-content:space-between;align-items:center;gap:4px;padding:2px 4px}
 .ctl .ib{width:52px;height:52px}
@@ -210,6 +218,9 @@ body.in-player .install{display:none}
         <input class="seek" type="range" id="seek" min="0" max="0" value="0" aria-label="מיקום בפרק">
         <div class="times"><span id="tChap"></span><span id="tLeft"></span></div>
         <div class="bookLeft" id="tBook"></div>
+        <div class="scrubTip" id="scrubTip" aria-live="polite" hidden></div>
+        <input class="seek book" type="range" id="bookSeek" min="0" max="1000" value="0" aria-label="מיקום בספר">
+        <button class="undo" id="undoJump" type="button" hidden></button>
       </div>
       <div class="ctl">
         <button class="ib" id="prevCh" aria-label="לפרק הקודם"><svg class="i" viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg></button>
@@ -636,6 +647,7 @@ document.addEventListener('visibilitychange', () => {
   if (S.playing) keepAliveOn();
 });
 function play(){
+  syncFromNative();
   if (!S.chunks.length) return;
   if (!synth && !NB){ toast('הדפדפן הזה לא תומך בהקראה.'); return; }
   S.playing = true; keepAliveOn(); speakCurrent(); ui(); mediaMeta(); mediaState();
@@ -648,7 +660,7 @@ function seekTo(i, resume){
   S.idx = Math.max(0, Math.min(S.chunks.length - 1, i));
   mark();
   if (S.playing || resume) { S.playing = true; speakCurrent(); }
-  ui(); saveProgress();
+  ui(); commitPos();
 }
 function skipSeconds(sec){
   const target = Math.abs(sec) * CPS * S.rate;
@@ -670,7 +682,7 @@ function chapterEnded(){
 }
 
 /* ---------- chapters & rendering ---------- */
-function loadChapter(n, {idx = 0, play: autoplay = false} = {}){
+function loadChapter(n, {idx = 0, play: autoplay = false, commit = true} = {}){
   if (synth && !NB){ S.gen++; synth.cancel(); }
   S.chap = n;
   const ch = S.book.chapters[n];
@@ -693,20 +705,24 @@ function loadChapter(n, {idx = 0, play: autoplay = false} = {}){
   mark(true);
   S.playing = autoplay;
   if (autoplay) speakCurrent();
-  ui(); saveProgress(); mediaMeta();
+  ui(); if (commit) commitPos(); mediaMeta();
 }
 let lastMarked = -1;
 function mark(noScroll){
   if (lastMarked >= 0 && S.spans[lastMarked]) S.spans[lastMarked].classList.remove('now');
   const sp = S.spans[S.idx];
-  if (sp){ sp.classList.add('now'); if (!noScroll) sp.scrollIntoView({block: 'center', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth'}); }
+  if (sp){ sp.classList.add('now'); if (!noScroll && Date.now() > holdScroll) sp.scrollIntoView({block: 'center', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth'}); }
   lastMarked = S.idx;
-  $('seek').value = S.idx; setProg();
-  updTimes();
+  if (dragging !== 'seek'){ $('seek').value = S.idx; setProg(); }
+  updTimes(); updBookSeek();
   if (S.playing && S.idx % 4 === 0) saveProgress();
 }
+/* Leave the text where the reader scrolled it for a while, instead of jumping back to the spoken line. */
+let holdScroll = 0;
+['touchmove','wheel'].forEach(ev => $('reader').addEventListener(ev, () => { holdScroll = Date.now() + 10000; }, {passive: true}));
 $('page').addEventListener('click', e => {
   const sp = e.target.closest('.c'); if (!sp) return;
+  holdScroll = 0;
   seekTo(+sp.dataset.i, true);
 });
 
@@ -740,19 +756,94 @@ function ui(){
   $('bookTitle').textContent = S.book.title;
   $('chTitle').textContent = S.book.chapters[S.chap].title;
   $('seek').max = Math.max(0, S.chunks.length - 1);
-  $('seek').value = S.idx; setProg();
+  if (dragging !== 'seek'){ $('seek').value = S.idx; setProg(); }
+  updBookSeek();
   $('playIcon').innerHTML = S.playing ? '<path d="M6 5h4v14H6zM14 5h4v14h-4z"/>' : '<path d="M8 5v14l11-7z"/>';
   $('play').setAttribute('aria-label', S.playing ? 'השהיה' : 'הפעלה');
   $('speedLbl').textContent = S.rate + '×';
   $('prevCh').disabled = S.chap === 0; $('nextCh').disabled = S.chap >= S.book.chapters.length - 1;
   updTimes(); updSleepLbl();
 }
+/* In the Android app the native database is the only record of the position: the car keeps reading
+   while this screen is stale, so only something the user did here (commitPos) may write to it. */
 function saveProgress(){
-  if (!S.bookId) return;
+  if (!S.bookId || NB) return;
   let left = 0; for (let i = S.idx; i < S.chunks.length; i++) left += S.chunks[i].t.length;
   ls.set('bk:p:' + S.bookId, {c: S.chap, i: S.idx, t: Date.now(), r: leftBook(left), n: S.total});
-  if (NB) try { NB.savePos(S.bookId, S.chap, S.idx); } catch(e){}
 }
+function commitPos(){
+  if (!NB) return saveProgress();
+  if (S.bookId) try { NB.savePos(S.bookId, S.chap, S.idx); } catch(e){}
+}
+function savedPos(id){
+  if (!NB) return ls.get('bk:p:' + id, null);
+  try { const j = NB.info(id); if (j) return JSON.parse(j); } catch(e){}
+  return null;
+}
+/* Bring the screen up to date with where the native player actually is. */
+function syncFromNative(){
+  if (!NB || !S.book) return;
+  let p = ''; try { p = NB.getPos(S.bookId); } catch(e){}
+  if (!p) return;
+  const [c, i] = p.split(',').map(Number);
+  if (!(c >= 0 && c < S.book.chapters.length)) return;
+  if (c !== S.chap) loadChapter(c, {idx: i, commit: false});
+  else if (i !== S.idx){ S.idx = Math.max(0, Math.min(i, S.chunks.length - 1)); holdScroll = 0; mark(); }
+  ui();
+}
+window.__resume = () => { if (!$('player').hidden) syncFromNative(); else renderShelf(); };
+
+/* ---------- whole-book scrubber ---------- */
+let dragging = null, undoPos = null, undoT;
+const chLen = i => S.cc[i] || 0;
+function bookOffset(){
+  let n = 0; for (let i = 0; i < S.chap; i++) n += chLen(i);
+  let inCh = 0, all = 0;
+  S.chunks.forEach((c, i) => { all += c.t.length; if (i < S.idx) inCh += c.t.length; });
+  return n + (all ? inCh / all * chLen(S.chap) : 0);
+}
+function setBookFill(){ const s = $('bookSeek'); s.style.setProperty('--p', (s.value / s.max * 100) + '%'); }
+function updBookSeek(){
+  if (!S.book || dragging === 'book') return;
+  const s = $('bookSeek'); s.value = Math.round(bookOffset() / (S.total || 1) * s.max); setBookFill();
+}
+function bookTarget(){
+  const s = $('bookSeek'), f = s.value / s.max;
+  let off = f * S.total, c = 0;
+  while (c < S.cc.length - 1 && off >= chLen(c)){ off -= chLen(c); c++; }
+  return {c, f, within: chLen(c) ? off / chLen(c) : 0};
+}
+function idxAt(within){
+  const all = S.chunks.reduce((n, c) => n + c.t.length, 0);
+  let n = 0;
+  for (let i = 0; i < S.chunks.length; i++){ n += S.chunks[i].t.length; if (n > within * all) return i; }
+  return Math.max(0, S.chunks.length - 1);
+}
+function jumpTo(c, i){
+  holdScroll = 0;
+  if (c !== S.chap) loadChapter(c, {idx: i, play: S.playing});
+  else seekTo(i);
+}
+function offerUndo(from){
+  undoPos = from;
+  const b = $('undoJump'); b.textContent = '↩ חזרה למקום הקודם (פרק ' + (from.c + 1) + ')'; b.hidden = false;
+  clearTimeout(undoT); undoT = setTimeout(hideUndo, 60000);
+}
+function hideUndo(){ clearTimeout(undoT); undoPos = null; $('undoJump').hidden = true; }
+$('bookSeek').addEventListener('input', () => {
+  dragging = 'book'; setBookFill();
+  const t = bookTarget(), tip = $('scrubTip');
+  tip.textContent = 'פרק ' + (t.c + 1) + ' · ' + S.book.chapters[t.c].title + ' · ' + Math.round(t.f * 100) + '%';
+  tip.hidden = false;
+});
+$('bookSeek').addEventListener('change', () => {
+  const t = bookTarget(), from = {c: S.chap, i: S.idx}, playing = S.playing;
+  dragging = null; $('scrubTip').hidden = true; holdScroll = 0;
+  if (t.c !== S.chap) loadChapter(t.c, {commit: false});
+  seekTo(idxAt(t.within), playing);
+  offerUndo(from);
+});
+$('undoJump').onclick = () => { const p = undoPos; hideUndo(); if (p) jumpTo(p.c, p.i); };
 
 /* ---------- controls ---------- */
 $('play').onclick = () => S.playing ? pause() : play();
@@ -760,8 +851,13 @@ $('back15').onclick = () => skipSeconds(-15);
 $('fwd15').onclick = () => skipSeconds(15);
 $('prevCh').onclick = () => { if (S.idx > 8 || S.chap === 0) seekTo(0); else loadChapter(S.chap - 1, {play: S.playing}); };
 $('nextCh').onclick = () => { if (S.chap + 1 < S.book.chapters.length) loadChapter(S.chap + 1, {play: S.playing}); };
-$('seek').addEventListener('input', e => { S.idx = +e.target.value; mark(true); if (S.spans[S.idx]) S.spans[S.idx].scrollIntoView({block:'center'}); });
-$('seek').addEventListener('change', e => seekTo(+e.target.value));
+$('seek').addEventListener('input', e => {
+  dragging = 'seek';
+  const i = +e.target.value, tip = $('scrubTip'), c = S.chunks[i]; setProg();
+  e.target.style.setProperty('--p', (i / (+e.target.max || 1) * 100) + '%');
+  if (c){ tip.textContent = c.t.slice(0, 60) + '…'; tip.hidden = false; S.spans[i].scrollIntoView({block: 'center'}); }
+});
+$('seek').addEventListener('change', e => { dragging = null; $('scrubTip').hidden = true; holdScroll = 0; seekTo(+e.target.value); });
 const RATES = [0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
 function setRate(r){
   S.rate = r; settings.rate = r; ls.set('bk:settings', settings);
@@ -909,7 +1005,7 @@ async function renderShelf(){
   list.sort((a, b) => b.added - a.added);
   $('shelfWrap').hidden = !list.length;
   const rs = $('resume');
-  const last = list.map(m => ({m, p: ls.get('bk:p:' + m.id, null)})).filter(x => x.p).sort((a, b) => b.p.t - a.p.t)[0];
+  const last = list.map(m => ({m, p: savedPos(m.id)})).filter(x => x.p).sort((a, b) => b.p.t - a.p.t)[0];
   rs.hidden = !last;
   if (last){
     rs.innerHTML = '<small></small><strong></strong><small></small>';
@@ -926,7 +1022,7 @@ async function renderShelf(){
   list.forEach(m => {
     const li = document.createElement('li'); li.className = 'book';
     const open = document.createElement('button'); open.className = 'open';
-    const p = ls.get('bk:p:' + m.id, null);
+    const p = savedPos(m.id);
     open.innerHTML = '<span class="cover"></span><span class="txt"><span class="t"></span><span class="m"></span><span class="pg"><i></i></span></span>';
     const cv = open.children[0], tx = open.children[1];
     cv.textContent = (m.title || '?').trim().charAt(0); cv.style.setProperty('--h', hue(m.title));
@@ -964,7 +1060,7 @@ function sendToNative(book, id){
 }
 async function openBook(buf, id, at){
   const book = await parseEpub(buf);
-  S.book = book; S.bookId = id;
+  S.book = book; S.bookId = id; hideUndo(); holdScroll = 0; dragging = null; $('scrubTip').hidden = true;
   S.cc = book.chapters.map(c => c.paras.reduce((n, p) => n + p.t.length, 0)); S.total = S.cc.reduce((a, b) => a + b, 0);
   keepScreen(true);
   sendToNative(book, id);
@@ -973,7 +1069,7 @@ async function openBook(buf, id, at){
   if (NB){ try { const np = NB.getPos(id); if (np){ const [c, i] = np.split(',').map(Number); p = {c, i}; } } catch(e){} }
   if (at) p = at;
   const c = p && p.c < book.chapters.length ? p.c : 0;
-  loadChapter(c, {idx: p && p.c === c ? p.i : 0});
+  loadChapter(c, {idx: p && p.c === c ? p.i : 0, commit: false});
   mediaMeta();
   return book;
 }
@@ -1005,7 +1101,7 @@ if (NB) window.__nat = async ev => {
     if (ev.t === 'sleepEnd'){ if (S.sleep.mode){ S.sleep = {mode: null, endAt: 0}; clearInterval(sleepTick); sleepTick = null; } updSleepLbl(); return toast('טיימר השינה הסתיים. לילה טוב.'); }
     if (ev.t !== 'pos') return;
     if (S.book && ev.book === S.bookId){
-      if (ev.chap !== S.chap){ loadChapter(ev.chap, {idx: ev.idx}); }
+      if (ev.chap !== S.chap){ loadChapter(ev.chap, {idx: ev.idx, commit: false}); }
       S.idx = Math.min(ev.idx, Math.max(0, S.chunks.length - 1));
       S.playing = ev.playing;
       mark(); ui(); mediaState();

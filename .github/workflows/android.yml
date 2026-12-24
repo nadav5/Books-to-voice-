@@ -2,7 +2,7 @@ name: Android APK
 
 on:
   push:
-    branches: [main, claude/gracious-franklin-0mubv3]
+    branches: [main, claude/gracious-franklin-0mubv3, claude/eager-brown-df8tql]
     paths: ['android/**', 'index.html', 'jszip.min.js', '.github/workflows/android.yml']
   workflow_dispatch:
 
@@ -29,6 +29,22 @@ jobs:
         with:
           name: books-to-voice-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Enable hardware acceleration for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Test on an emulator (upgrade keeps the position, then the car controls)
+        uses: reactivecircus/android-emulator-runner@v2
+        env: { GH_TOKEN: '${{ github.token }}' }
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          script: |
+            sh android/ci/upgrade-test.sh
+            gradle -p android connectedDebugAndroidTest --no-daemon --stacktrace || { adb logcat -d -s ReaderTest TestRunner AndroidRuntime; exit 1; }
+            adb logcat -d -s ReaderTest
       - name: Publish as a release (easy download from the phone)
         if: github.ref == 'refs/heads/main'
         env: { GH_TOKEN: '${{ github.token }}' }

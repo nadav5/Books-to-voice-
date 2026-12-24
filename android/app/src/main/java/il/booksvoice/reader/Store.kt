@@ -32,6 +32,8 @@ object Store {
         dir = File(ctx.applicationContext.filesDir, "books").also { it.mkdirs() }
         prefs = ctx.applicationContext.getSharedPreferences("pos", Context.MODE_PRIVATE)
         db = Helper(ctx.applicationContext).writableDatabase
+        // How far into the current chunk the voice got. A separate table, so the existing positions are untouched.
+        db.execSQL("CREATE TABLE IF NOT EXISTS part(id TEXT PRIMARY KEY, chap INTEGER, idx INTEGER, off INTEGER)")
         migrate()
     }
 
@@ -62,12 +64,15 @@ object Store {
         tmp.writeText(json)
         tmp.renameTo(File(dir, key(id) + ".book"))
         File(dir, key(id) + ".meta").writeText(meta.toString())
+        lengths.remove(id)
     }
 
     fun delete(id: String) {
         File(dir, key(id) + ".book").delete()
         File(dir, key(id) + ".meta").delete()
         db.delete("pos", "id=?", arrayOf(id))
+        db.delete("part", "id=?", arrayOf(id))
+        lengths.remove(id)
     }
 
     fun list(): List<Meta> =
@@ -90,11 +95,40 @@ object Store {
     } catch (e: Exception) { null }
 
     @Synchronized
-    fun savePos(id: String, chap: Int, idx: Int) {
+    fun savePos(id: String, chap: Int, idx: Int, off: Int = 0) {
         val v = ContentValues().apply {
             put("id", id); put("chap", chap); put("idx", idx); put("updated", System.currentTimeMillis())
         }
         db.insertWithOnConflict("pos", null, v, SQLiteDatabase.CONFLICT_REPLACE)
+        val p = ContentValues().apply { put("id", id); put("chap", chap); put("idx", idx); put("off", off) }
+        db.insertWithOnConflict("part", null, p, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    /** Characters already spoken inside this chunk, or 0 if the saved offset belongs to another place. */
+    @Synchronized
+    fun getOff(id: String, chap: Int, idx: Int): Int =
+        db.rawQuery("SELECT off FROM part WHERE id=? AND chap=? AND idx=?", arrayOf(id, "$chap", "$idx")).use {
+            if (it.moveToFirst()) it.getInt(0) else 0
+        }
+
+    private val lengths = java.util.concurrent.ConcurrentHashMap<String, List<IntArray>>()
+
+    /** Saved position plus characters left / total, for the library screen. Empty if never played. */
+    fun info(id: String): String {
+        val cs = lengths[id] ?: load(id)?.chapters?.map { c -> IntArray(c.chunks.size) { c.chunks[it].length } }
+            ?.also { lengths[id] = it } ?: return ""
+        synchronized(this) {
+            db.rawQuery("SELECT chap, idx, updated FROM pos WHERE id=?", arrayOf(id)).use {
+                if (!it.moveToFirst()) return ""
+                val c = it.getInt(0); val i = it.getInt(1)
+                var total = 0L; var left = 0L
+                cs.forEachIndexed { ci, chunks ->
+                    chunks.forEachIndexed { k, n -> total += n; if (ci > c || (ci == c && k >= i)) left += n }
+                }
+                return JSONObject().put("c", c).put("i", i).put("t", it.getLong(2))
+                    .put("r", left).put("n", total).toString()
+            }
+        }
     }
 
     @Synchronized
@@ -102,6 +136,13 @@ object Store {
         db.rawQuery("SELECT chap, idx FROM pos WHERE id=?", arrayOf(id)).use {
             if (it.moveToFirst()) "${it.getInt(0)},${it.getInt(1)}" else ""
         }
+
+    var rate: Float
+        get() = prefs.getFloat("rate", 1f)
+        set(v) { prefs.edit().putFloat("rate", v).apply() }
+    var voice: String
+        get() = prefs.getString("voice", "") ?: ""
+        set(v) { prefs.edit().putString("voice", v).apply() }
 
     @Synchronized
     fun last(): String? =
