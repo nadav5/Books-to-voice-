@@ -19,5 +19,8 @@ shot() { adb exec-out screencap -p > "$1.png"; show "$1.png" "$2"; }
 run_tests() {
   adb shell am instrument -w "$@" $PKG.test/androidx.test.runner.AndroidJUnitRunner > out.txt 2>&1 || true
   cat out.txt
-  grep -q '^OK (' out.txt
+  grep -q '^OK (' out.txt && return 0
+  # The test alone does not say why a process disappeared; the system's log does.
+  adb logcat -d -b all | grep -E "Killing|has died|Force stopping|lowmemory|FATAL|Fatal signal|DEBUG  *:|am_crash|am_kill|am_proc_died|dying proc|WIN DEATH" | cut -c1-260 | tail -60
+  return 1
 }

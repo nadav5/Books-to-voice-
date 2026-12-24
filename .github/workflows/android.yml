@@ -46,6 +46,7 @@ jobs:
       matrix:
         include:
           - { name: phone, api: 34, target: google_apis, profile: pixel_6, script: sh android/ci/phone.sh evening }
+          - { name: phone again, api: 34, target: google_apis, profile: pixel_6, script: sh android/ci/phone.sh evening }
           - { name: android-auto, api: 34, target: google_apis, profile: pixel_6, script: sh android/ci/phone.sh car }
           - { name: car, api: 33, target: android-automotive, profile: automotive_1024p_landscape, script: sh android/ci/car.sh }
     name: emulator (${{ matrix.name }})
@@ -88,5 +89,8 @@ jobs:
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           cp apk/app-debug.apk books-to-voice-preview.apk
-          gh release delete android-preview --yes --cleanup-tag || true
-          gh release create android-preview books-to-voice-preview.apk --prerelease --title "Android app (preview)" --notes "Preview build. Install over the existing app, do not uninstall it." --target "$GITHUB_SHA"
+          # The release stays and only its file is replaced: a job may not tag a commit that changes workflows,
+          # and deleting first would leave nobody with a working link when that is refused.
+          gh release view android-preview >/dev/null 2>&1 || gh release create android-preview --prerelease --title "Android app (preview)" --notes ""
+          gh release upload android-preview books-to-voice-preview.apk --clobber
+          gh release edit android-preview --prerelease --notes "Preview build of $GITHUB_SHA. Install over the existing app, do not uninstall it."

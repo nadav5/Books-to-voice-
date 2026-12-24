@@ -19,8 +19,10 @@ for f in sorted(glob.glob("bundle/**/*", recursive=True)):
 print(f"TOTAL {total/1e6:.0f} MB, cpus {os.cpu_count()}")
 
 from blue_onnx import BlueTTS  # the Hebrew pronunciation model is fetched separately (smaller than the bundled one)
-from faster_whisper import WhisperModel
-asr = WhisperModel("ivrit-ai/whisper-large-v3-turbo-ct2", device="cpu", compute_type="int8")
+asr = None
+if os.environ.get("LISTEN"):
+    from faster_whisper import WhisperModel
+    asr = WhisperModel("ivrit-ai/whisper-large-v3-turbo-ct2", device="cpu", compute_type="int8")
 norm = lambda s: re.sub(r"[^א-ת0-9 ]", "", s.replace("־", " ")).split()
 def wer(a, b):
     a, b = norm(a), norm(b); p = list(range(len(b) + 1))
@@ -38,9 +40,10 @@ for v in sorted(glob.glob("bundle/voices/*.json")):
     for t in TEXT:
         t0 = time.time(); a, sr = tts.synthesize(t, lang="he"); spent += time.time() - t0
         a = np.asarray(a, dtype=np.float32).reshape(-1); parts += [a, np.zeros(int(sr * .35), np.float32)]
+        if not asr: continue
         heard = " ".join(s.text for s in asr.transcribe(resample_poly(a, 160, sr // 100).astype(np.float32), language="he")[0])
         e, n = wer(t, heard); err += e; words += n
         if e: print(f"HEARD {name}: {heard.strip()}")
     audio = np.concatenate(parts); sf.write(f"out/{name}.mp3", audio, sr)
-    print(f"VOICE {name}: load {load:.1f}s, {len(audio)/sr/spent:.1f}x realtime, word errors {err}/{words}, {sum(map(len, TEXT))/(len(audio)/sr):.1f} chars/s", flush=True)
+    print(f"VOICE {name}: load {load:.1f}s, {len(audio)/sr/spent:.1f}x realtime, word errors {f'{err}/{words}' if asr else 'not checked'}, {sum(map(len, TEXT))/(len(audio)/sr):.1f} chars/s", flush=True)
 for f in glob.glob(os.path.expanduser("~/.cache/**/*.onnx"), recursive=True): print(f"G2P {os.path.getsize(f)/1e6:.0f} MB {f}")

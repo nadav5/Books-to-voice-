@@ -15,9 +15,9 @@ jobs:
         with: { python-version: '3.12' }
       - run: sudo apt-get update -q && sudo apt-get install -yq espeak-ng
       - run: pip install -q blue-onnx "blue-onnx[hebrew]" faster-whisper scipy
-      - run: python tools/voice/eval.py
+      - run: python tools/voice/eval.py # LISTEN=1 also counts the words a speech recogniser gets wrong (slow)
       - name: Publish the samples to listen to
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          gh release delete voice-samples --yes --cleanup-tag || true
-          gh release create voice-samples out/*.mp3 --prerelease --title "Voice samples" --notes "Free Hebrew voices (BlueTTS V3, MIT) reading a short test text." --target "$GITHUB_SHA"
+          gh release view voice-samples >/dev/null 2>&1 || gh release create voice-samples --prerelease --title "Voice samples" --notes "Free Hebrew voices (BlueTTS V3, MIT) reading a short test text."
+          gh release upload voice-samples out/*.mp3 --clobber

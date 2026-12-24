@@ -5,7 +5,7 @@ fail=0
 ready
 sh android/ci/upgrade-test.sh || { echo "UPGRADE FAILED"; fail=1; }
 adb install -g $APK && adb install -g $TEST
-adb logcat -c
+adb logcat -b all -c
 [ "$1" = car ] && CLASS=$PKG.ReaderTest || CLASS=$PKG.PhoneTest
 run_tests -e class $CLASS || fail=1
 adb logcat -d -s ReaderTest Reader AndroidRuntime | tail -150
@@ -17,7 +17,8 @@ if [ "$1" != car ]; then
   adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 8; button play; button pause 3
   adb shell input keyevent HOME; sleep 2; adb logcat -c
   adb shell am kill $PKG; sleep 2; echo "after kill: pid=$(adb shell pidof $PKG)"
-  button play 10; button pause 3
+  button play 10; started=$(state); button pause 3
+  case "$started" in *PLAYING*|*state=3*) ;; *) echo "BUTTON FAILED: the book did not start"; fail=1;; esac
   if adb logcat -d | grep -E "ForegroundServiceDidNotStartInTime|FATAL EXCEPTION.*|ForegroundServiceStartNotAllowed"; then echo "BUTTON FAILED"; fail=1; else echo "BUTTON OK"; fi
 fi
 exit $fail
