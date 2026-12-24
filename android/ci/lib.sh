@@ -11,7 +11,15 @@ ready() {
     [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && adb shell pm path android 2>/dev/null | grep -q package: && adb shell am get-current-user >/dev/null 2>&1 && break
     sleep 3
   done
-  sleep 10; echo "ready, locale $(adb shell getprop persist.sys.locale)"
+  # A car starts as the system and then switches to the driver; files can be opened only once that user is unlocked.
+  for i in $(seq 1 60); do
+    u=$(adb shell am get-current-user | tr -d '\r')
+    if adb shell am get-started-user-state "$u" | grep -q RUNNING_UNLOCKED; then
+      [ "$u" != 0 ] || ! adb shell pm has-feature android.hardware.type.automotive | grep -q true && break
+    fi
+    sleep 3
+  done
+  sleep 10; echo "user $u, ready, locale $(adb shell getprop persist.sys.locale)"
 }
 # Pictures go into the log as text, so they can be looked at without downloading an artifact.
 show() { convert "$1" -resize "${2:-420x}" -quality 55 jpg:- | base64 -w0 | sed "s/^/IMG $(basename "$1" .png) /"; echo; }
