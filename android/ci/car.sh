@@ -1,6 +1,7 @@
 #!/bin/sh
 # A real car screen (Android Automotive): the system's own media app shows and controls our player.
 . android/ci/lib.sh
+ready
 adb install -g $APK && adb install -g $TEST || exit 1
 U=$(adb shell am get-current-user | tr -d '\r'); echo "user $U"
 adb shell settings --user $U put secure tts_default_synth $PKG.test

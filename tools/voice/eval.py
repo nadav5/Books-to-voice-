@@ -2,6 +2,7 @@
 speech recogniser understands, and an MP3 of every voice to listen to. Runs in .github/workflows/voice.yml."""
 import glob, os, re, sys, time
 import numpy as np, soundfile as sf
+from scipy.signal import resample_poly
 from huggingface_hub import snapshot_download
 
 TEXT = [
@@ -11,13 +12,13 @@ TEXT = [
     "הוא למד שהניצחון הגדול ביותר הוא לא על אחרים, אלא על הפחד שמתחבא בתוכך.",
     "בסוף היום ישבנו מסביב למדורה, שתינו תה מתוק, ודיברנו על כל מה שעוד מחכה לנו.",
 ]
-d = snapshot_download("notmax123/BlueV3-onnx", allow_patterns=["onnx/*", "voices/*", "frontend/renikud/*"], local_dir="bundle")
+d = snapshot_download("notmax123/BlueV3-onnx", allow_patterns=["onnx/*", "voices/*"], local_dir="bundle")
 total = 0
 for f in sorted(glob.glob("bundle/**/*", recursive=True)):
     if os.path.isfile(f) and not f.startswith("bundle/.cache"): total += os.path.getsize(f); print(f"FILE {os.path.getsize(f)/1e6:8.1f} MB {f}")
 print(f"TOTAL {total/1e6:.0f} MB, cpus {os.cpu_count()}")
 
-from blue_onnx import BlueTTS
+from blue_onnx import BlueTTS  # the Hebrew pronunciation model is fetched separately (smaller than the bundled one)
 from faster_whisper import WhisperModel
 asr = WhisperModel("ivrit-ai/whisper-large-v3-turbo-ct2", device="cpu", compute_type="int8")
 norm = lambda s: re.sub(r"[^א-ת0-9 ]", "", s.replace("־", " ")).split()
@@ -37,8 +38,9 @@ for v in sorted(glob.glob("bundle/voices/*.json")):
     for t in TEXT:
         t0 = time.time(); a, sr = tts.synthesize(t, lang="he"); spent += time.time() - t0
         a = np.asarray(a, dtype=np.float32).reshape(-1); parts += [a, np.zeros(int(sr * .35), np.float32)]
-        sf.write("one.wav", a, sr); heard = " ".join(s.text for s in asr.transcribe("one.wav", language="he")[0])
+        heard = " ".join(s.text for s in asr.transcribe(resample_poly(a, 160, sr // 100).astype(np.float32), language="he")[0])
         e, n = wer(t, heard); err += e; words += n
         if e: print(f"HEARD {name}: {heard.strip()}")
     audio = np.concatenate(parts); sf.write(f"out/{name}.mp3", audio, sr)
     print(f"VOICE {name}: load {load:.1f}s, {len(audio)/sr/spent:.1f}x realtime, word errors {err}/{words}, {sum(map(len, TEXT))/(len(audio)/sr):.1f} chars/s", flush=True)
+for f in glob.glob(os.path.expanduser("~/.cache/**/*.onnx"), recursive=True): print(f"G2P {os.path.getsize(f)/1e6:.0f} MB {f}")

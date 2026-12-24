@@ -737,6 +737,7 @@ async function openById(id, {show: visible = true} = {}){
 }
 async function openBook(book, id, at, visible = true){
   if (S.playing && S.id !== id) pause();
+  openedAt = Date.now();
   const pic = await idb.get('covers', id).catch(() => null);
   S.book = book; S.id = id; S.pic = pic && pic.data; S.hue = pic ? pic.hue : hash(book.title); cache.clear(); clearWord(); hideUndo(); holdScroll = dragging = false; $('q').value = ''; runSearch();
   S.cc = book.chapters.map(c => sum(c.paras, p => p.t.length)); S.total = sum(S.cc, n => n);
@@ -802,7 +803,7 @@ for (const ev of ['dragover', 'dragleave', 'drop']) window.addEventListener(ev, 
 });
 
 /* ---------- events from the Android player ---------- */
-let switching = false;
+let switching = false, openedAt = 0; // a late report about the previous book must not bring it back
 async function onNative(ev){
   if (ev.t === 'voices') return setNativeVoices(ev.list);
   if (ev.t === 'toast') return toast(ev.m);
@@ -818,7 +819,7 @@ async function onNative(ev){
     const was = S.playing; S.playing = ev.playing;
     moveTo(ev.chap, ev.idx, ev.off); ui();
     if (was !== S.playing && !inPlayer()) renderShelf();
-  } else if (ev.playing && !switching){ // started from the car, the headphones or the notification
+  } else if (ev.playing && !switching && Date.now() - openedAt > 1500){ // started from the car, the headphones or the notification
     switching = true;
     try { if (await idb.get('meta', ev.book)){ await openBook(await getBook(ev.book), ev.book, {c: ev.chap, i: ev.idx}, inPlayer()); S.playing = true; ui(); if (!inPlayer()) renderShelf(); } }
     finally { switching = false; }

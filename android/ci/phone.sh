@@ -2,6 +2,7 @@
 # A phone with Hebrew as its language: upgrading keeps the place, the car's commands, a whole evening of use.
 . android/ci/lib.sh
 fail=0
+ready
 sh android/ci/upgrade-test.sh || { echo "UPGRADE FAILED"; fail=1; }
 adb install -g $APK && adb install -g $TEST
 adb logcat -c
