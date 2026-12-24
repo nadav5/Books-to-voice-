@@ -54,6 +54,7 @@ class ReaderService : MediaBrowserServiceCompat(), Speech.Listener {
         private val pending = ArrayList<(ReaderService) -> Unit>()
         private const val CHANNEL = "reader"
         private const val NOTIF_ID = 1
+        private const val GO_ON = "goOn"
         const val BACK = "back15"
         const val FORWARD = "fwd15"
         const val SPEED = "speed"
@@ -183,6 +184,11 @@ class ReaderService : MediaBrowserServiceCompat(), Speech.Listener {
             if (book == null) resumeLast()
             enterForeground()
             handler.removeCallbacks(settle); handler.postDelayed(settle, 3000)
+        }
+        // Whoever asked us to read hung up before this start arrived, and the one who was reading is gone with them.
+        if (intent?.hasExtra(GO_ON) == true && book == null) {
+            resumeLast(); enterForeground()
+            if (intent.getBooleanExtra(GO_ON, false) && book != null) startSpeaking() else handler.post(settle)
         }
         MediaButtonReceiver.handleIntent(session, intent)
         return START_NOT_STICKY
@@ -837,7 +843,7 @@ class ReaderService : MediaBrowserServiceCompat(), Speech.Listener {
     private fun enterForeground() {
         try {
             // Also "started", not only bound: otherwise we would die when the car or the app disconnects.
-            if (!foreground) ContextCompat.startForegroundService(this, Intent(this, ReaderService::class.java))
+            if (!foreground) ContextCompat.startForegroundService(this, Intent(this, ReaderService::class.java).putExtra(GO_ON, playing || wantPlay))
             ServiceCompat.startForeground(this, NOTIF_ID, buildNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
             foreground = true
         } catch (e: Exception) { android.util.Log.w("Reader", "foreground refused", e) }

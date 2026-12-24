@@ -60,6 +60,11 @@
             <intent-filter>
                 <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
+            <!-- A headphone button starts the service itself. Without this Android only connects for a moment,
+                 and hanging up again may close the service just as it begins to read. -->
+            <intent-filter>
+                <action android:name="android.intent.action.MEDIA_BUTTON" />
+            </intent-filter>
             <!-- We also have a screen of our own, and such apps are left out of the car's player unless they ask. -->
             <meta-data android:name="androidx.car.app.launchable" android:value="true" />
         </service>
