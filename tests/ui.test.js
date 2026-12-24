@@ -113,10 +113,11 @@ async function app(b, url){
   await page.evaluate(() => { __in = JSON.stringify({name: 'שותף.epub', size: 5, url: '/incoming/in.epub'}); return __incoming(); });
   await page.waitForFunction(() => /משותף/.test(document.getElementById('bookTitle').textContent)); check('a shared book opens', true);
   await page.click('#backBtn');
+  await K.add(page, await K.epub({title: ''}), 'הספר_שלי.epub'); await page.waitForSelector('#player:not([hidden])'); check('a book without a title takes the file name', /הספר שלי/.test(await page.textContent('#bookTitle'))); await page.click('#backBtn');
   for (const [name, buf, re] of [['not a book', Buffer.from('%PDF-1.4 hello'), /EPUB/], ['a protected book', await K.epub({drm: true}), /DRM|מוגן|הגנ/], ['a damaged book', await K.epub({broken: true}), /[א-ת]/]]){
     await K.add(page, buf, name + '.epub'); await page.waitForSelector('#status.err'); const m = await page.textContent('#status');
     check(name + ' gives a clear Hebrew message', re.test(m) && !/[a-z]{5,}/.test(m)); }
-  check('and the library is untouched', await page.$$eval('#shelf .open', e => e.length) , 1);
+  check('and the library is untouched', await page.$$eval('#shelf .open', e => e.length), 2);
 
   // --- layout ---
   await page.click('#shelf .open'); await page.waitForSelector('#player:not([hidden])');
@@ -131,8 +132,8 @@ async function app(b, url){
   await page.setViewportSize({width: 390, height: 780}); await page.click('#backBtn');
 
   // --- removing a book ---
-  await page.click('#shelf .more'); await page.click('#bkDel'); check('deleting asks first', await page.evaluate(() => Object.keys(__books).length), 2);
-  await page.click('#bkDel'); await page.waitForFunction(() => Object.keys(__books).length === 1); check('and then deletes only that book', await page.isVisible('#heroOpen'));
+  await page.click('#shelf .more'); await page.click('#bkDel'); check('deleting asks first', await page.evaluate(() => Object.keys(__books).length), 3);
+  await page.click('#bkDel'); await page.waitForFunction(() => Object.keys(__books).length === 2); check('and then deletes only that book', await page.isVisible('#heroOpen'));
   check('no page errors in the app', page.errors, []); await page.context().close();
 }
 

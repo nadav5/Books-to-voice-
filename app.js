@@ -716,6 +716,7 @@ async function getBook(id, buf){
   const p = await idb.get('parsed', id).catch(() => null); if (p) return p.book;
   if (!buf){ const f = await idb.get('files', id); if (!f) throw new BookError('הקובץ של הספר חסר. אפשר להוסיף אותו שוב, והמקום השמור יישאר.'); buf = f.buf; }
   const book = await parseEpub(buf);
+  if (book.title === 'ספר ללא שם') book.title = id.replace(/(\.epub)?\|\d+$/i, '').replace(/_/g, ' '); // no title inside: use the file's name
   idb.put('parsed', {id, book}).catch(() => {});
   return book;
 }
@@ -773,7 +774,6 @@ async function addBook(name, size, buf){
   status('קוראים את הספר ומחלקים לפרקים…');
   try {
     const id = name + '|' + size, had = await idb.get('meta', id).catch(() => null), book = await getBook(id, buf);
-    if (book.title === 'ספר ללא שם') book.title = name.replace(/\.epub$/i, '').replace(/_/g, ' ');
     try {
       await idb.put('files', {id, buf});
       await idb.put('meta', {id, title: book.title, author: book.author, chapters: book.chapters.length, titles: book.chapters.map(c => c.title), added: had ? had.added : Date.now()});

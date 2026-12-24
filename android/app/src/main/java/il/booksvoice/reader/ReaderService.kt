@@ -289,12 +289,16 @@ class ReaderService : MediaBrowserServiceCompat(), Speech.Listener {
         return item((if (browse) "b:" else "r:") + m.id, m.title, sub, browse, Covers.uri(m.id), done(f))
     }
 
+    /** The chapter you are in comes first: nobody should scroll through forty chapters while driving. */
     private fun chapterItems(m: Meta, out: ArrayList<MediaBrowserCompat.MediaItem>) {
         val now = Store.getPos(m.id).substringBefore(',').toIntOrNull() ?: -1
-        m.titles.take(400).forEachIndexed { i, t ->
-            val f = if (i < now) 1.0 else if (i == now) .5 else -1.0
-            out.add(item("c:${m.id}:$i", chapterName(t, i), if (i == now) "כאן עצרת" else "פרק ${i + 1}", false, extras = done(f)))
+        fun add(i: Int, group: String) {
+            val x = done(if (i < now) 1.0 else if (i == now) .5 else -1.0)
+            x.putString(MediaConstants.DESCRIPTION_EXTRAS_KEY_CONTENT_STYLE_GROUP_TITLE, group)
+            out.add(item("c:${m.id}:$i", chapterName(m.titles[i], i), if (i == now) "כאן עצרת" else "פרק ${i + 1}", false, Covers.number(m.id, i + 1), x))
         }
+        if (now in m.titles.indices) for (i in now..minOf(now + 1, m.titles.size - 1)) add(i, "ממשיכים מכאן")
+        for (i in m.titles.indices.take(400)) add(i, "כל הפרקים")
     }
 
     private fun placeItems(m: Meta, out: ArrayList<MediaBrowserCompat.MediaItem>) {
@@ -303,7 +307,7 @@ class ReaderService : MediaBrowserServiceCompat(), Speech.Listener {
             for (k in 0 until minOf(a.length(), 15)) {
                 val o = a.getJSONObject(k)
                 val c = o.getInt("c")
-                out.add(item("p:${m.id}:$c:${o.getInt("i")}", chapterName(m.titles.getOrElse(c) { "" }, c), sub(o), false, extras = Bundle().apply {
+                out.add(item("p:${m.id}:$c:${o.getInt("i")}", chapterName(m.titles.getOrElse(c) { "" }, c), sub(o), false, Covers.number(m.id, c + 1), Bundle().apply {
                     putString(MediaConstants.DESCRIPTION_EXTRAS_KEY_CONTENT_STYLE_GROUP_TITLE, group)
                 }))
             }

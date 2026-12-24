@@ -83,7 +83,8 @@ class ReaderTest {
             assertTrue("empty tab ${t.description.title}", children(t.mediaId!!).isNotEmpty())
         }
         val chapters = children("t:chapters")
-        assertEquals(8, chapters.size); assertEquals("כאן עצרת", chapters[2].description.subtitle)
+        assertEquals("two to continue with, then all eight", 10, chapters.size); assertEquals("כאן עצרת", chapters[0].description.subtitle); assertEquals("c:$id:2", chapters[0].mediaId)
+        ctx.contentResolver.openInputStream(chapters[0].description.iconUri!!)!!.use { assertTrue(it.readBytes().size > 500) }
         val now = children("t:now").first { it.mediaId == "r:$id" }
         val done = now.description.extras!!.getDouble(MediaConstants.DESCRIPTION_EXTRAS_KEY_COMPLETION_PERCENTAGE)
         assertTrue("progress $done", done in .25..0.30)
@@ -92,7 +93,7 @@ class ReaderTest {
     }
 
     @Test fun aBookOpensToItsChapters() {
-        val list = children("b:$id"); assertEquals(9, list.size); assertEquals("r:$id", list[0].mediaId)
+        val list = children("b:$id"); assertEquals("r:$id", list[0].mediaId); assertEquals("c:$id:7", list.last().mediaId)
     }
 
     @Test fun pickingTheCurrentChapterContinuesInsteadOfRestarting() {

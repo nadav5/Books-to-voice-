@@ -27,8 +27,22 @@ object Covers {
 
     /** The stamp makes the car fetch the picture again after it changes. */
     fun uri(id: String): Uri {
-        val f = Store.coverFile(id)
-        return Uri.parse("content://$AUTHORITY/${Store.key(id)}.jpg?v=${if (f.exists()) f.lastModified() / 1000 else 0}")
+        return Uri.parse("content://$AUTHORITY/${Store.key(id)}.jpg?v=${stamp(id)}")
+    }
+    fun stamp(id: String): Long = Store.coverFile(id).let { if (it.exists()) it.lastModified() / 1000 else 0 }
+
+    /** A tile with the chapter's number, for the car's lists. */
+    fun number(id: String, n: Int): Uri = Uri.parse("content://$AUTHORITY/${Store.key(id)}.jpg?n=$n")
+    fun numberTile(title: String, n: Int, size: Int = 192): Bitmap {
+        val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val c = Canvas(out)
+        backdrop(c, title, size)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE; textAlign = Paint.Align.CENTER; textSize = size * (if (n > 99) .38f else .48f)
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        }
+        c.drawText("$n", size / 2f, size / 2f - (p.ascent() + p.descent()) / 2, p)
+        return out
     }
 
     /** Same number as in the web UI, so a book has one colour everywhere. */
@@ -106,10 +120,12 @@ class CoverProvider : ContentProvider() {
         Store.init(ctx)
         val key = (uri.lastPathSegment ?: "").removeSuffix(".jpg")
         val m = Store.list().firstOrNull { Store.key(it.id) == key } ?: throw java.io.FileNotFoundException(key)
-        val out = File(ctx.cacheDir, "car-$key-${uri.getQueryParameter("v")?.toLongOrNull() ?: 0}.jpg")
+        val n = uri.getQueryParameter("n")?.toIntOrNull()?.takeIf { it in 1..m.titles.size }
+        // Named by what is really there, not by what was asked for: any app may call this.
+        val out = File(ctx.cacheDir, if (n != null) "car-$key-n$n.jpg" else "car-$key-${Covers.stamp(m.id)}.jpg")
         if (!out.exists()) synchronized(this) {
             val tmp = File(out.path + ".tmp")
-            tmp.outputStream().use { Covers.bitmap(m.id, m.title, m.author, 400).compress(Bitmap.CompressFormat.JPEG, 88, it) }
+            tmp.outputStream().use { (if (n != null) Covers.numberTile(m.title, n) else Covers.bitmap(m.id, m.title, m.author, 400)).compress(Bitmap.CompressFormat.JPEG, 88, it) }
             tmp.renameTo(out)
         }
         return ParcelFileDescriptor.open(out, ParcelFileDescriptor.MODE_READ_ONLY)
