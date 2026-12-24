@@ -52,7 +52,7 @@ class SystemSpeech(
         val cb = TextToSpeech.OnInitListener { status ->
             main.post {
                 if (closed) return@post
-                ready = status == TextToSpeech.SUCCESS
+                ready = status == TextToSpeech.SUCCESS && !refuse()
                 if (ready) setUp()
                 onReady(ready)
             }
@@ -107,6 +107,10 @@ class SystemSpeech(
     override fun shutdown() { closed = true; try { tts.stop(); tts.shutdown() } catch (e: Exception) {} }
 
     companion object {
+        /** For the tests: how many more times an engine pretends that it cannot start. */
+        @Volatile var refusals = 0
+        private fun refuse() = refusals > 0 && refusals-- > 0
+
         fun speechAttributes(): AudioAttributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
 

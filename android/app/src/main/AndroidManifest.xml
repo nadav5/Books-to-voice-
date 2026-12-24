@@ -60,6 +60,8 @@
             <intent-filter>
                 <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
+            <!-- We also have a screen of our own, and such apps are left out of the car's player unless they ask. -->
+            <meta-data android:name="androidx.car.app.launchable" android:value="true" />
         </service>
 
         <!-- Cover pictures for the car. Read only, and holds nothing but covers. -->

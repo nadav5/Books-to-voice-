@@ -56,7 +56,7 @@ class PhoneTest {
         Store.init(ctx); Store.voice = Kit.VOICE
         val t0 = System.currentTimeMillis()
         ctx.startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        Kit.until("the library opens", 40_000) { shown("emptyAdd") || shown("addBtn") }
+        Kit.until("the library opens", 40_000) { js("return !document.getElementById('home').classList.contains('wait')") == "true" }
         Kit.until("something is drawn", 30_000) { colours() > 20 }
         Kit.log("DRAWN after ${System.currentTimeMillis() - t0} ms"); Thread.sleep(500); Kit.shot("phone-1-empty")
         Kit.log("WEBVIEW " + js("return navigator.userAgent.match(/Chrome.[0-9]+/)[0]+' '+innerWidth+'x'+innerHeight+' oklch='+CSS.supports('color','oklch(0 0 0)')+' hl='+!!window.Highlight"))

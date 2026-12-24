@@ -12,13 +12,14 @@ adb logcat -d -s ReaderTest Reader AndroidRuntime | tail -150
 adb pull /data/local/tmp/shots . >/dev/null 2>&1 && for f in shots/*.png; do show "$f"; done
 if [ "$1" != car ]; then
   # A headphone button when the app is not running at all: it must start by itself and go on with the book.
-  state() { adb shell dumpsys media_session | grep -A14 'BooksToVoice' | grep -m1 -oE 'state=PlaybackState .state=[A-Z0-9_()]*'; }
+  state() { adb shell dumpsys media_session | grep -A14 'BooksToVoice' | grep -m1 -oE 'state=PlaybackState .state=[A-Z0-9_()]*|error=[^}]*' | tr '\n' ' '; }
   button() { adb shell cmd media_session dispatch $1; sleep ${2:-6}; echo "after $1: $(state)"; }
   adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 8; button play; button pause 3
   adb shell input keyevent HOME; sleep 2; adb logcat -c
   adb shell "kill -9 \$(pidof $PKG)"; sleep 2; echo "after kill: pid=$(adb shell pidof $PKG)"
   button play 10; started=$(state); button pause 3
   case "$started" in *PLAYING*|*state=3*) ;; *) echo "BUTTON FAILED: the book did not start"; fail=1;; esac
+  [ $fail = 0 ] || adb logcat -d | grep -E " Reader *:|TextToSpeech|TTS|booksvoice" | cut -c1-220 | tail -50
   if adb logcat -d | grep -E "ForegroundServiceDidNotStartInTime|FATAL EXCEPTION.*|ForegroundServiceStartNotAllowed"; then echo "BUTTON FAILED"; fail=1; else echo "BUTTON OK"; fi
 fi
 exit $fail

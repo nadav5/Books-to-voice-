@@ -453,7 +453,7 @@ class ReaderService : MediaBrowserServiceCompat(), Speech.Listener {
         if (id == voiceId) return
         val engine = engineOf(voiceId)
         voiceId = id; Store.voice = id; cps = Store.cps(id); offlineUntil = 0; fails = 0
-        if (engineOf(id) != engine) openSpeech()
+        if (engineOf(id) != engine) { openTries = 0; openSpeech() }
     }
 
     fun changeVoice(id: String) { useVoice(id); if (playing) { exact = true; startSpeaking() } }
@@ -535,17 +535,27 @@ class ReaderService : MediaBrowserServiceCompat(), Speech.Listener {
     private fun engineOf(id: String): String? = if (id.contains('/')) id.substringBefore('/') else null
     private fun nameOf(id: String): String = id.substringAfter('/')
 
+    private var openTries = 0
+    private var speechDead = false
+
+    /** An engine may refuse at first, for instance when it was closed a moment ago, so it gets a few more chances. */
     private fun openSpeech() {
         speech?.shutdown()
+        speechDead = false
         var mine: SystemSpeech? = null
         mine = SystemSpeech(applicationContext, engineOf(voiceId), handler, this) { ok ->
             if (speech !== mine) return@SystemSpeech
             if (!ok) {
+                android.util.Log.w("Reader", "speech engine did not start: ${engineOf(voiceId)}, try $openTries")
+                if (openTries < 3) { openTries++; handler.postDelayed({ if (speech === mine) openSpeech() }, 700L * openTries); return@SystemSpeech }
+                openTries = 0
                 if (engineOf(voiceId) != null) { voiceId = ""; openSpeech(); return@SystemSpeech } // that engine was removed
                 problem = "לא נמצא מנוע הקראה במכשיר."
-                emitToast(problem!!); updateSession(); wantPlay = false; handler.post(settle)
+                speechDead = true
+                emitToast(problem!!); wantPlay = false; publish(true)
                 return@SystemSpeech
             }
+            openTries = 0
             if (wantPlay) { wantPlay = false; startSpeaking() }
         }
         speech = mine
@@ -555,7 +565,7 @@ class ReaderService : MediaBrowserServiceCompat(), Speech.Listener {
         val b = book ?: return
         val t = speech
         problem = null
-        if (t == null || !t.ready) { wantPlay = true; publish(true); return }
+        if (t == null || !t.ready) { wantPlay = true; if (t == null || speechDead) openSpeech(); publish(true); return }
         clamp()
         if (b.chapters[chap].chunks.isEmpty()) { chapterEnded(); return }
         if (!requestFocus()) { emitToast("אי אפשר להקריא בזמן שיחה."); wantPlay = false; publish(true); return }
@@ -636,7 +646,7 @@ class ReaderService : MediaBrowserServiceCompat(), Speech.Listener {
         when {
             fails == 1 -> { if (!network) offlineUntil = System.currentTimeMillis() + 60_000; startSpeaking() }
             fails <= 3 -> { gen++; wantPlay = true; openSpeech() } // the engine itself may have crashed
-            else -> { fails = 0; pausePlayback(); problem = "ההקראה נכשלה. כדאי לבחור קול אחר."; updateSession(); emitToast(problem!!) }
+            else -> { fails = 0; pausePlayback(); problem = "ההקראה נכשלה. כדאי לבחור קול אחר."; android.util.Log.w("Reader", "speech failed again and again"); updateSession(); emitToast(problem!!) }
         }
     }
 

@@ -224,6 +224,15 @@ class ReaderTest {
         Kit.until("went on after the crash", 90_000) { pos[1] >= 4 && playing() }
     }
 
+    @Test fun aSpeechEngineThatDoesNotStartAtFirst() {
+        svc { it.useVoice(""); SystemSpeech.refusals = 2; it.useVoice(Kit.VOICE) }
+        go.playFromMediaId("r:$id", null); waitPlaying()
+        // and one that is gone for a while: the button works again as soon as the engine does
+        go.pause(); waitPaused(); svc { it.useVoice(""); SystemSpeech.refusals = 1000; it.useVoice(Kit.VOICE) }
+        go.play(); Kit.until("says that it cannot read", 30_000) { controller.playbackState.state == PlaybackStateCompat.STATE_ERROR }
+        SystemSpeech.refusals = 0; svc { it.useVoice(Kit.VOICE) }; go.play(); waitPlaying()
+    }
+
     @Test fun theSpeedButtonGoesRound() {
         go.playFromMediaId("r:$id", null); waitPlaying(); val slow = duration()
         go.sendCustomAction(ReaderService.SPEED, null); Kit.until("faster") { duration() < slow }

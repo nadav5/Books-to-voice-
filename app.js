@@ -651,11 +651,11 @@ let heroBook = null;
 async function renderShelf(){
   let list = [], pics = [];
   try { list = await idb.all('meta'); pics = await idb.all('covers'); }
-  catch(e){ status('לא הצלחתי לקרוא את הספרייה מהמכשיר. כדאי לסגור ולפתוח שוב.', true); return; }
+  catch(e){ $('home').classList.remove('wait'); status('לא הצלחתי לקרוא את הספרייה מהמכשיר. כדאי לסגור ולפתוח שוב.', true); return; }
   const pic = Object.fromEntries(pics.map(p => [p.id, p])), pos = Object.fromEntries(list.map(m => [m.id, savedPos(m.id)]));
   list.sort((a, b) => ((pos[b.id] || {}).t || b.added) - ((pos[a.id] || {}).t || a.added));
   const top = list.find(m => pos[m.id]) || null;
-  $('home').classList.toggle('is-empty', !list.length);
+  $('home').classList.remove('wait'); $('home').classList.toggle('is-empty', !list.length);
   $('empty').hidden = !!list.length; $('homeTitle').textContent = list.length ? 'הספרייה' : 'מקריא ספרים';
   $('hero').hidden = !top; heroBook = top;
   if (top){
