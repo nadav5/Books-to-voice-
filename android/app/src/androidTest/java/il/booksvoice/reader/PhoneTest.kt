@@ -39,6 +39,12 @@ class PhoneTest {
     private fun click(sel: String) { js("document.querySelector(\"$sel\").click()"); Thread.sleep(500) }
     private fun shown(id: String) = js("return document.getElementById('$id').offsetParent!==null") == "true"
 
+    /** What is really on the screen, which the page itself cannot tell. */
+    private fun pixels(): List<Int> { val b = Kit.inst.uiAutomation.takeScreenshot(); val s = b.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+        return (100 until s.height - 100 step 12).flatMap { y -> (4 until s.width step 12).map { x -> s.getPixel(x, y) } } }
+    private fun colours() = pixels().toSet().size
+    private fun yellow() = pixels().count { android.graphics.Color.red(it) > 230 && android.graphics.Color.green(it) > 230 && android.graphics.Color.blue(it) < 90 }
+
     private fun share(title: String): Uri {
         val v = ContentValues().apply { put(MediaStore.Downloads.DISPLAY_NAME, "$title.epub"); put(MediaStore.Downloads.MIME_TYPE, "application/epub+zip") }
         val u = ctx.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v)!!
@@ -48,9 +54,11 @@ class PhoneTest {
 
     @Test fun aWholeEvening() {
         Store.init(ctx); Store.voice = Kit.VOICE
+        val t0 = System.currentTimeMillis()
         ctx.startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         Kit.until("the library opens", 40_000) { shown("emptyAdd") || shown("addBtn") }
-        Thread.sleep(4000); Kit.shot("phone-1-empty")
+        Kit.until("something is drawn", 30_000) { colours() > 20 }
+        Kit.log("DRAWN after ${System.currentTimeMillis() - t0} ms"); Thread.sleep(500); Kit.shot("phone-1-empty")
         Kit.log("WEBVIEW " + js("return navigator.userAgent.match(/Chrome.[0-9]+/)[0]+' '+innerWidth+'x'+innerHeight+' oklch='+CSS.supports('color','oklch(0 0 0)')+' hl='+!!window.Highlight"))
 
         // a book opened from the phone's files
@@ -59,7 +67,7 @@ class PhoneTest {
         val id = Store.list().first { it.title == "מבוא לניצחון" }.id
         assertEquals(8, Store.load(id)!!.chapters.size); assertTrue("cover or hue", Store.has(id))
         click("#voiceBtn"); Kit.until("voices found", 30_000) { js("return document.querySelectorAll('#voiceList .v').length").toInt() >= 3 }
-        Kit.log("VOICES " + Store.voices); Thread.sleep(3000); Kit.shot("phone-2-settings")
+        Kit.log("VOICES " + Store.voices); Thread.sleep(3000); Kit.shot("phone-2-settings"); assertEquals("yellow patches", 0, yellow())
         js("[...document.querySelectorAll('#voiceList .eng')].find(e=>e.textContent==='Test voice').nextSibling.querySelector('.go').click()"); Thread.sleep(500)
         assertEquals("the voice that was picked", Kit.VOICE, Store.voice); click("#voiceSheet [data-close]")
 
@@ -67,7 +75,7 @@ class PhoneTest {
         click("#chaptersBtn"); click("#chList li:nth-child(4) button")
         click(".c[data-i='3']"); Kit.until("reading") { text("chTitle").contains("בסיס האימונים") && ReaderService.stateJson.contains("\"playing\":true") }
         Kit.until("words are marked", 15_000) { js("return CSS.highlights?[...CSS.highlights.get('word')].join().length:9").toInt() > 0 }
-        Kit.shot("phone-3-player")
+        Kit.shot("phone-3-player"); assertEquals("yellow patches", 0, yellow())
         assertEquals("one seek bar", "1", js("return document.querySelectorAll('#player input[type=range]').length"))
         fun at() = Store.load(id)!!.let { b -> Store.getPos(id).split(",").map { it.toInt() }.let { (c, i) -> b.charsBefore(c, i, Store.getOff(id, c, i)) } }
         click("#play"); Kit.until("paused") { ReaderService.stateJson.contains("\"playing\":false") }

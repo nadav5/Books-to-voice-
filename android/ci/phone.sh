@@ -16,7 +16,7 @@ if [ "$1" != car ]; then
   button() { adb shell cmd media_session dispatch $1; sleep ${2:-6}; echo "after $1: $(state)"; }
   adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 8; button play; button pause 3
   adb shell input keyevent HOME; sleep 2; adb logcat -c
-  adb shell am kill $PKG; sleep 2; echo "after kill: pid=$(adb shell pidof $PKG)"
+  adb shell "kill -9 \$(pidof $PKG)"; sleep 2; echo "after kill: pid=$(adb shell pidof $PKG)"
   button play 10; started=$(state); button pause 3
   case "$started" in *PLAYING*|*state=3*) ;; *) echo "BUTTON FAILED: the book did not start"; fail=1;; esac
   if adb logcat -d | grep -E "ForegroundServiceDidNotStartInTime|FATAL EXCEPTION.*|ForegroundServiceStartNotAllowed"; then echo "BUTTON FAILED"; fail=1; else echo "BUTTON OK"; fi

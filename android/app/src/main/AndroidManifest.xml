@@ -25,6 +25,10 @@
         <meta-data
             android:name="com.google.android.gms.car.application"
             android:resource="@xml/automotive_app_desc" />
+        <!-- The same for cars that run Android themselves: without it their player screen stays empty. -->
+        <meta-data
+            android:name="com.android.automotive"
+            android:resource="@xml/automotive_app_desc" />
 
         <activity
             android:name=".MainActivity"

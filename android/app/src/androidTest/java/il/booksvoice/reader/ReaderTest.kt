@@ -193,7 +193,7 @@ class ReaderTest {
     @Test fun chaptersFollowEachOther() {
         Store.savePos(id, 1, 23); go.playFromMediaId("r:$id", null)
         Kit.until("next chapter", 30_000) { pos[0] == 2 && playing() }
-        assertTrue(controller.metadata.getString(MediaMetadataCompat.METADATA_KEY_TITLE).startsWith("3."))
+        Kit.until("the title of the new chapter", 3000) { controller.metadata.getString(MediaMetadataCompat.METADATA_KEY_TITLE).startsWith("3.") }
     }
 
     // ---------- night ----------

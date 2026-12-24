@@ -8,8 +8,8 @@
 :root{
   --bg:#fbf7fa; --surface:#ffffff; --raised:#f3ebf1; --ink:#2a1730; --muted:#6b5a72; --line:#e6dae3;
   --accent:#a8324a; --on:#ffffff; --soft:#fbe6e6; --danger:#a3201a;
-  --L-bg:.965; --C-bg:.014; --L-sf:.995; --C-sf:.004; --L-rs:.92; --C-rs:.026; --L-ac:.46; --C-ac:.115; --L-on:.99;
-  --L-ink:.24; --L-mu:.46; --L-hl:.90; --C-hl:.05; --L-wd:.80; --C-wd:.10;
+  --L-bg:.965; --C-bg:.014; --L-sf:.995; --C-sf:.0015; --L-rs:.92; --C-rs:.026; --L-ac:.46; --C-ac:.115; --L-on:.985;
+  --L-ink:.24; --L-mu:.46; --L-hl:.90; --C-hl:.045; --L-wd:.80; --C-wd:.10;
   --shadow:0 1px 2px rgba(42,23,48,.08),0 12px 30px rgba(42,23,48,.12);
   --display:'Frank Ruhl Libre','Times New Roman',serif; --ui:Rubik,'Segoe UI',Arial,sans-serif;
   --fs:1.3rem; --r:16px; --ease:cubic-bezier(.2,.8,.2,1); --h:15; color-scheme:light;
@@ -25,10 +25,12 @@
   --bg:#efe4cd; --surface:#faf3e3; --raised:#e6d8bb; --ink:#33251a; --muted:#67543d; --line:#d9c8a6;
   --accent:#8a3a1c; --on:#ffffff; --soft:#efdcc0;
 }
+/* bg, surface, raised, on and soft must stay inside sRGB for every hue: older Android browsers draw a large
+   area of a colour that is a hair too blue as bright yellow. tests/colors.test.js checks it. */
 @supports (color:oklch(0 0 0)){.tint{
   --bg:oklch(var(--L-bg) var(--C-bg) var(--h)); --surface:oklch(var(--L-sf) var(--C-sf) var(--h)); --raised:oklch(var(--L-rs) var(--C-rs) var(--h));
   --ink:oklch(var(--L-ink) .015 var(--h)); --muted:oklch(var(--L-mu) .03 var(--h)); --line:oklch(var(--L-rs) var(--C-rs) var(--h));
-  --accent:oklch(var(--L-ac) var(--C-ac) var(--h)); --on:oklch(var(--L-on) .03 var(--h)); --soft:oklch(var(--L-hl) var(--C-hl) var(--h));
+  --accent:oklch(var(--L-ac) var(--C-ac) var(--h)); --on:oklch(var(--L-on) .004 var(--h)); --soft:oklch(var(--L-hl) var(--C-hl) var(--h));
 }}
 /* Sepia is a paper colour: the text page keeps it, only the accent follows the book. */
 :root[data-theme=sepia] .tint{--bg:#f4ead6;--surface:#faf3e3;--raised:#e9dcc1;--ink:#33251a;--muted:#67543d;--line:#dccbaa;--soft:#e8d8b5}

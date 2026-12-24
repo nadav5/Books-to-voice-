@@ -16,6 +16,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: npm i --no-save playwright && npx playwright install --with-deps chromium
       - run: node tests/split.test.js
+      - run: node tests/colors.test.js
       - run: node tests/ui.test.js
 
   build:
@@ -47,6 +48,7 @@ jobs:
         include:
           - { name: phone, api: 34, target: google_apis, profile: pixel_6, script: sh android/ci/phone.sh evening }
           - { name: phone again, api: 34, target: google_apis, profile: pixel_6, script: sh android/ci/phone.sh evening }
+          - { name: phone third, api: 34, target: google_apis, profile: pixel_6, script: sh android/ci/phone.sh evening }
           - { name: android-auto, api: 34, target: google_apis, profile: pixel_6, script: sh android/ci/phone.sh car }
           - { name: car, api: 33, target: android-automotive, profile: automotive_1024p_landscape, script: sh android/ci/car.sh }
     name: emulator (${{ matrix.name }})

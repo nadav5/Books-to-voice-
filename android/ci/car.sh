@@ -16,6 +16,11 @@ tap "פרקים"; shot car-2-chapters 800x
 tap "מקומות"; shot car-3-places 800x
 tap "ספרים"; shot car-4-books 800x
 source() { echo "== source $1"; adb shell dumpsys car_service --services CarMediaService | tr -d '\r' | head -40; }
-source before; tap "המשך"; tap "מבוא לניצחון" 8; source after; sleep 6; shot car-5-playing 800x; dump; state; sleep 5; shot car-6-playing 800x
+source before; tap "המשך"; tap "מבוא לניצחון" 8; source after; sleep 6; shot car-5-playing 800x; dump; state
+fail=0
+grep -q "בסיס האימונים" ui.xml || { echo "CAR FAILED: the player screen does not show the chapter"; fail=1; }
+adb shell input keyevent 87; sleep 5; dump; shot car-6-next 800x
+grep -q "קצין" ui.xml || { echo "CAR FAILED: the next chapter is not shown"; fail=1; }
 adb logcat -d | grep -E "CAR\.MEDIA|CarMedia|MediaActivity|MediaSource|PlaybackView|PlaybackFrag|MediaBrowser" | cut -c1-240 | tail -60
 adb shell pidof $PKG; adb logcat -d -s AndroidRuntime Reader | tail -40
+exit $fail
