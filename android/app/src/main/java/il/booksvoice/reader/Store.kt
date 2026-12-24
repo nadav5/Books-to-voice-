@@ -271,6 +271,14 @@ object Store {
     var rate: Float
         get() = prefs.getFloat("rate", 1f)
         set(v) { prefs.edit().putFloat("rate", v).apply() }
+    /** When something was last read aloud; 0 once it was stopped on purpose. */
+    var readingAt: Long
+        get() = prefs.getLong("readingAt", 0)
+        set(v) { prefs.edit().putLong("readingAt", v).apply() }
+    /** The sleep timer as "mode|when", so it outlives the app being closed by the system. */
+    var sleep: String
+        get() = prefs.getString("sleep", "|0") ?: "|0"
+        set(v) { prefs.edit().putString("sleep", v).apply() }
     var voice: String
         get() = prefs.getString("voice", "") ?: ""
         set(v) { prefs.edit().putString("voice", v).apply() }

@@ -1,5 +1,5 @@
 // Keeps the app itself on the device so it opens offline. Fresh files are used whenever there is a connection.
-const CACHE = 'books-to-voice-v10';
+const CACHE = 'books-to-voice-v11';
 const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'epub.js', 'jszip.min.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png',
   'fonts/Rubik-hebrew.woff2', 'fonts/Rubik-latin.woff2', 'fonts/FrankRuhlLibre-hebrew.woff2', 'fonts/FrankRuhlLibre-latin.woff2'];
 self.addEventListener('install', e => {

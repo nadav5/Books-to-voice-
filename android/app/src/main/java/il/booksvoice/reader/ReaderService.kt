@@ -55,6 +55,7 @@ class ReaderService : MediaBrowserServiceCompat(), Speech.Listener {
         private const val CHANNEL = "reader"
         private const val NOTIF_ID = 1
         private const val GO_ON = "goOn"
+        private const val RECENT_MS = 3 * 60_000L
         const val BACK = "back15"
         const val FORWARD = "fwd15"
         const val SPEED = "speed"
@@ -190,8 +191,28 @@ class ReaderService : MediaBrowserServiceCompat(), Speech.Listener {
             resumeLast(); enterForeground()
             if (intent.getBooleanExtra(GO_ON, false) && book != null) startSpeaking() else handler.post(settle)
         }
+        // No intent: the system closed the whole app and has now started us again.
+        if (intent == null && book == null && !goOnAfterKill()) { stopSelf(startId); return START_NOT_STICKY }
         MediaButtonReceiver.handleIntent(session, intent)
-        return START_NOT_STICKY
+        return START_STICKY
+    }
+
+    /**
+     * Android may close the app in the middle of a sentence through no fault of ours, for instance when Google Play
+     * services update themselves. The book then goes on by itself, but only at once: it must never start talking later.
+     */
+    private fun goOnAfterKill(): Boolean {
+        val now = System.currentTimeMillis()
+        if (now - Store.readingAt !in 0..RECENT_MS) return false
+        val (mode, at) = Store.sleep.split("|").let { it[0] to (it.getOrNull(1)?.toLongOrNull() ?: 0) }
+        if (mode == "time" && at <= now) return false
+        resumeLast()
+        if (book == null) return false
+        sleepMode = mode; sleepAt = at
+        if (mode == "time") handler.postDelayed(sleepRun, at - now)
+        android.util.Log.i("Reader", "closed by the system while reading, going on")
+        enterForeground(); startSpeaking()
+        return true
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
@@ -472,6 +493,7 @@ class ReaderService : MediaBrowserServiceCompat(), Speech.Listener {
             sleepAt = System.currentTimeMillis() + minutes * 60_000L
             handler.postDelayed(sleepRun, minutes * 60_000L)
         }
+        Store.sleep = "$sleepMode|$sleepAt"
         // So the listener can go back to where they were still awake.
         if (mode.isNotEmpty()) book?.let { Store.addHist(it.id, chap, idx, off, "sleep") }
         publish(false)
@@ -479,7 +501,7 @@ class ReaderService : MediaBrowserServiceCompat(), Speech.Listener {
 
     private fun sleepNow() {
         handler.removeCallbacks(sleepRun); handler.removeCallbacks(sleepForce)
-        stopAfterPassage = false; sleepMode = ""; sleepAt = 0
+        stopAfterPassage = false; sleepMode = ""; sleepAt = 0; Store.sleep = "|0"
         emit(JSONObject().put("t", "sleepEnd"))
         pausePlayback()
     }
@@ -578,6 +600,7 @@ class ReaderService : MediaBrowserServiceCompat(), Speech.Listener {
         acquireWake()
         if (!playing) { playedSince = SystemClock.elapsedRealtime(); claimButtons() }
         playing = true; wantPlay = false; resumeOnFocus = false
+        Store.readingAt = System.currentTimeMillis()
         gen++
         t.stop()
         cps = Store.cps(voiceId)
@@ -615,6 +638,7 @@ class ReaderService : MediaBrowserServiceCompat(), Speech.Listener {
         val was = playing
         wantPlay = false
         playing = false
+        Store.readingAt = 0
         resumeOnFocus = waiting
         gen++
         handler.removeCallbacks(watchdog)
@@ -673,6 +697,7 @@ class ReaderService : MediaBrowserServiceCompat(), Speech.Listener {
         }
         startedAt = if (u.base == 0) now else 0
         exact = false
+        Store.readingAt = System.currentTimeMillis()
         save(); fill(); guard(); publish(false)
     }
 
@@ -841,9 +866,10 @@ class ReaderService : MediaBrowserServiceCompat(), Speech.Listener {
     }
 
     private fun enterForeground() {
+        // Also "started", not only bound: otherwise we would die when the car or the app disconnects.
+        if (!foreground) try { ContextCompat.startForegroundService(this, Intent(this, ReaderService::class.java).putExtra(GO_ON, playing || wantPlay)) }
+        catch (e: Exception) { android.util.Log.w("Reader", "start refused", e) }
         try {
-            // Also "started", not only bound: otherwise we would die when the car or the app disconnects.
-            if (!foreground) ContextCompat.startForegroundService(this, Intent(this, ReaderService::class.java).putExtra(GO_ON, playing || wantPlay))
             ServiceCompat.startForeground(this, NOTIF_ID, buildNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
             foreground = true
         } catch (e: Exception) { android.util.Log.w("Reader", "foreground refused", e) }

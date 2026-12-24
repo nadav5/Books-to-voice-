@@ -11,7 +11,7 @@
   --L-bg:.965; --C-bg:.014; --L-sf:.995; --C-sf:.0015; --L-rs:.92; --C-rs:.026; --L-ac:.46; --C-ac:.115; --L-on:.985;
   --L-ink:.24; --L-mu:.46; --L-hl:.90; --C-hl:.045; --L-wd:.80; --C-wd:.10;
   --shadow:0 1px 2px rgba(42,23,48,.08),0 12px 30px rgba(42,23,48,.12);
-  --display:'Frank Ruhl Libre','Times New Roman',serif; --ui:Rubik,'Segoe UI',Arial,sans-serif;
+  --display:'Frank Ruhl Libre',serif; --ui:Rubik,sans-serif;
   --fs:1.3rem; --r:16px; --ease:cubic-bezier(.2,.8,.2,1); --h:15; color-scheme:light;
 }
 :root[data-theme=dark]{
