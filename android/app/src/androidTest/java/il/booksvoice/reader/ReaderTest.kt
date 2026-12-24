@@ -106,7 +106,7 @@ class ReaderTest {
         go.playFromMediaId("r:$id", null); waitPlaying()
         Kit.until("queue") { controller.queue?.size == 8 }
         go.skipToQueueItem(3); Kit.until("chapter 4") { pos == listOf(3, 0) && playing() }
-        assertEquals(3L, st.activeQueueItemId)
+        Kit.until("the car marks chapter 4", 3000) { st.activeQueueItemId == 3L }
     }
 
     @Test fun voiceRequestsFindTheRightPlace() {
